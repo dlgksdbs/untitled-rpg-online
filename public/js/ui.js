@@ -32,11 +32,9 @@ export class UI {
     // 시작
     $('startBtn').addEventListener('click', () => {
       audio.init();
-      const name = ($('nameInput').value || '한윤').trim().slice(0, 8) || '한윤';
       $('startOverlay').classList.add('hidden');
-      g().begin(name);
+      g().begin();
     });
-    $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('startBtn').click(); });
 
     // 조이스틱
     const base = this.joystickEl;
@@ -176,23 +174,20 @@ export class UI {
   }
 
   /* ── 시작 ─────────────────────────────── */
-  begin(name) {
+  begin() {
     const g = this.game;
-    g.state.name = name;
-    $('pname').textContent = name;
     g.paused = false;
     g.save();
     this.updateHUD();
     this.updateQuest();
-    this.toast(`${name} 님, 루나 마을에 오신 걸 환영해요 🌿`, 'good', 3000);
-    setTimeout(() => this.toast('길잡이 루나에게 말을 걸어 보세요 (초록 버튼)', 'good', 3200), 2600);
+    this.startMinimap();
+    this.toast('초록바람 마을. 길잡이 이슬에게 말을 걸어 보세요', 'good', 3200);
   }
 
   /* ── HUD ──────────────────────────────── */
   updateHUD() {
     if (!this.game) return;
     const g = this.game, s = g.state;
-    $('pname').textContent = s.name;
     $('plv').textContent = 'Lv.' + s.level;
     $('gold').textContent = s.gold.toLocaleString();
     $('hpPotN').textContent = s.potions.hp || 0;
@@ -252,8 +247,67 @@ export class UI {
   setZone(z) {
     $('zoneName').textContent = z.name;
     $('zoneSub').textContent = z.sub;
+    $('zoneBadge').textContent = (z.num === 0 ? '마을' : z.num + '구역');
+    $('mmZone').textContent = z.num === 0 ? '마을' : z.num + '구역';
     audio.setZone(z.id);
     this.updateQuest();
+    this.drawMinimap();
+  }
+
+  startMinimap() {
+    if (this._mmTimer) return;
+    this._mmTimer = setInterval(() => this.drawMinimap(), 200);
+  }
+
+  drawMinimap() {
+    const g = this.game;
+    const cv = $('minimap');
+    if (!g || !g.hero || !cv || !g.zoneRadius) return;
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+    const R = W / 2 - 4;
+    const scale = R / (g.zoneRadius + 6);
+    const zc = { village: '#2e4a33', forest: '#2b4a2a', cave: '#2a3348', desert: '#5a4a30', spring: '#4a3030', dojo: '#4a2f34', winter: '#3a4d5e' };
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = zc[g.state.zone] || '#26303a';
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(201,164,92,0.5)'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1;
+    for (const rr of [0.33, 0.66]) { ctx.beginPath(); ctx.arc(cx, cy, R * rr, 0, Math.PI * 2); ctx.stroke(); }
+    const px = g.hero.position.x, pz = g.hero.position.z;
+    const toMap = (x, z) => [cx + (x - px) * scale, cy + (z - pz) * scale];
+    // 포탈
+    for (const pt of g.zonePortals || []) {
+      const [mx, my] = toMap(pt.x, pt.z);
+      if (Math.hypot(mx - cx, my - cy) > R - 4) continue;
+      ctx.fillStyle = '#6fc8ff';
+      ctx.fillRect(mx - 4, my - 4, 8, 8);
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1; ctx.strokeRect(mx - 4, my - 4, 8, 8);
+    }
+    // 몬스터
+    for (const m of g.monsters) {
+      if (m.dead) continue;
+      const [mx, my] = toMap(m.mesh.position.x, m.mesh.position.z);
+      if (Math.hypot(mx - cx, my - cy) > R - 3) continue;
+      ctx.fillStyle = '#d9534f';
+      ctx.beginPath(); ctx.arc(mx, my, 2.4, 0, Math.PI * 2); ctx.fill();
+    }
+    if (g.boss && !g.boss.dead) {
+      const [mx, my] = toMap(g.boss.mesh.position.x, g.boss.mesh.position.z);
+      if (Math.hypot(mx - cx, my - cy) <= R - 3) {
+        ctx.fillStyle = '#ffd24a';
+        ctx.beginPath(); ctx.arc(mx, my, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#7a1d1d'; ctx.lineWidth = 2; ctx.stroke();
+      }
+    }
+    // 플레이어
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-g.heroYaw);
+    ctx.fillStyle = '#f4f0e2';
+    ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(0, 2.5); ctx.lineTo(-5, 5); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#c9a45c'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.restore();
   }
 
   showBossBar(b) {
@@ -315,7 +369,7 @@ export class UI {
     const card = $('questCard');
     if (!q) {
       $('questTitle').textContent = '모든 이야기를 마쳤어요';
-      $('questText').textContent = '루나 마을과 사냥터를 자유롭게 산책해 보세요 🌸';
+      $('questText').textContent = '초록바람 마을과 사냥터를 자유롭게 산책해 보세요 🌸';
       $('questCount').textContent = '완료';
       card.classList.add('done');
       return;
@@ -345,7 +399,7 @@ export class UI {
   openPanel(name) {
     this.panel = name;
     this.modalOpen = true;
-    const titles = { inv: '🎒 가방 · 캐릭터', skills: '✨ 스킬', map: '🗺️ 사냥터 지도', forge: '⚒️ 대장간', shop: '🛒 상점', quest: '📖 길잡이 루나', market: '🏪 모험가 거래소', settings: '⚙️ 설정' };
+    const titles = { inv: '🎒 가방 · 캐릭터', skills: '✨ 스킬', map: '🗺️ 사냥터 지도', forge: '⚒️ 대장간', shop: '🛒 상점', quest: '📖 길잡이 이슬', market: '🏪 모험가 거래소', settings: '⚙️ 설정' };
     $('modalTitle').textContent = titles[name] || name;
     $('modalBody').innerHTML = this.renderPanel(name);
     $('modalWrap').classList.remove('hidden');
@@ -399,13 +453,13 @@ export class UI {
     html += `</div>`;
 
     html += `<div class="sec"><h3>🧪 물약</h3><div class="grid2">
-      <div class="card"><div class="row"><span style="font-size:18px">🍓</span><div class="grow"><div class="name">회복 물약</div><div class="sub">체력 45% 회복</div></div><b>${s.potions.hp || 0}</b></div></div>
-      <div class="card"><div class="row"><span style="font-size:18px">🫐</span><div class="grow"><div class="name">마나 물약</div><div class="sub">마나 50% 회복</div></div><b>${s.potions.mp || 0}</b></div></div>
+      <div class="card"><div class="row"><i class="flask hp" style="margin:0"></i><div class="grow"><div class="name">회복 물약</div><div class="sub">체력 45% 회복</div></div><b>${s.potions.hp || 0}</b></div></div>
+      <div class="card"><div class="row"><i class="flask mp" style="margin:0"></i><div class="grow"><div class="name">마나 물약</div><div class="sub">마나 50% 회복</div></div><b>${s.potions.mp || 0}</b></div></div>
     </div></div>`;
 
     html += `<div class="sec"><h3>🍀 재료</h3><div class="mats">`;
     const entries = Object.entries(s.materials).filter(([, n]) => n > 0);
-    if (!entries.length) html += `<span class="hintline">아직 모은 재료가 없어요. 사냥터에서 몬스터를 달래 보세요!</span>`;
+    if (!entries.length) html += `<span class="hintline">아직 모은 재료가 없습니다. 사냥터에서 몬스터를 처치해 보세요.</span>`;
     for (const [id, n] of entries) {
       const m = MATERIALS[id];
       if (!m) continue;
@@ -569,7 +623,7 @@ export class UI {
     const q = g.quest;
     if (!q) {
       return `<div class="questbox"><h2>모든 이야기를 마쳤어요 🌸</h2>
-        <p>루나 마을과 사냥터를 자유롭게 산책해 보세요. 언제든 다시 찾아와 주세요.</p>
+        <p>초록바람 마을과 사냥터를 자유롭게 산책해 보세요. 언제든 다시 찾아와 주세요.</p>
         <button class="btn" data-act="close">마을로 돌아가기</button></div>`;
     }
     const r = q.reward || {};
@@ -579,12 +633,12 @@ export class UI {
     if (r.gold) rewards.push(`🪙 ${r.gold.toLocaleString()}`);
     if (r.exp) rewards.push(`✨ ${r.exp} EXP`);
     if (r.items) Object.entries(r.items).forEach(([m, n]) => rewards.push(`${MATERIALS[m].icon} ${MATERIALS[m].name} ×${n}`));
-    if (r.potions) Object.entries(r.potions).forEach(([k, n]) => rewards.push(`${k === 'hp' ? '🍓' : '🫐'} ×${n}`));
-    if (r.skills) r.skills.forEach((sk) => rewards.push(`${SKILLS[sk].icon} ${SKILLS[sk].name}`));
+    if (r.potions) Object.entries(r.potions).forEach(([k, n]) => rewards.push(`${k === 'hp' ? 'HP 물약' : 'MP 물약'} ×${n}`));
+    if (r.skills) r.skills.forEach((sk) => rewards.push(`${SKILLS[sk].name}`));
 
     return `<div class="questbox">
       <div class="row" style="margin-bottom:8px"><span style="font-size:34px">🧚‍♀️</span>
-        <div><h2>${q.title}</h2><div class="sub">길잡이 루나 · ${QUESTS.indexOf(q) + 1}번째 이야기</div></div></div>
+        <div><h2>${q.title}</h2><div class="sub">길잡이 이슬 · ${QUESTS.indexOf(q) + 1}번째 이야기</div></div></div>
       <p>${q.text}</p>
       <div class="progress"><i style="width:${(cur / need) * 100}%"></i></div>
       <div class="sub" style="margin-bottom:10px">진행 ${cur} / ${need}</div>

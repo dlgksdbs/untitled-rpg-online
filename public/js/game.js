@@ -1,4 +1,4 @@
-/* 게임 코어: 3D 힐링 액션 RPG — 이동·전투·스킬·사냥터·보스·저장 */
+/* 게임 코어: 3D 판타지 액션 RPG — 이동·전투·스킬·구역·보스·저장 */
 import * as THREE from '../vendor/three.module.min.js';
 import {
   WEAPONS, MATERIALS, SKILLS, ZONES, ZONE_BY_ID, QUESTS, SHOP, SHOP_MATS,
@@ -128,12 +128,15 @@ export class Game {
     this.loop();
   }
 
-  begin(name) {
-    if (name) this.state.name = String(name).slice(0, 8);
+  begin() {
+    if (!this.state.name || this.state.name === '한윤') {
+      this.state.name = '모험가-' + this.playerKey().slice(-4).toUpperCase();
+    }
     this.paused = false;
-    document.getElementById('pname').textContent = this.state.name;
     this.ui.updateHUD();
     this.ui.updateQuest();
+    this.ui.startMinimap();
+    this.ui.drawMinimap();
     this.save();
     this.connectMarket();
   }
@@ -341,6 +344,8 @@ export class Game {
 
     this.hemi = new THREE.HemisphereLight(0xdff3ff, 0x9fbf8f, 0.95);
     this.scene.add(this.hemi);
+    this.ambientLight = new THREE.AmbientLight(0x2a3446, 0.35);
+    this.scene.add(this.ambientLight);
     const sun = new THREE.DirectionalLight(0xfff2d0, 1.85);
     sun.position.set(18, 26, 12);
     sun.castShadow = true;
@@ -467,6 +472,19 @@ export class Game {
       this.scene.fog.color.setHex(z.palette.fog);
       this.hemi.color.setHex(z.palette.sky);
       this.hemi.groundColor.setHex(z.palette.ground);
+      const lightCfg = {
+        village: [1.0, 1.9, 0xfff1d6], forest: [0.95, 1.7, 0xfff1d6],
+        cave: [1.0, 0.6, 0xa8c8e8], desert: [1.05, 2.0, 0xffe2b0],
+        spring: [0.85, 1.2, 0xffb48a], dojo: [0.95, 1.6, 0xffe6d8],
+        winter: [1.05, 1.5, 0xdfeeff]
+      }[zoneId] || [1.0, 1.7, 0xffffff];
+      this.hemi.intensity = lightCfg[0];
+      this.sun.intensity = lightCfg[1];
+      this.sun.color.setHex(lightCfg[2]);
+      this.ambientLight.intensity = zoneId === 'cave' ? 1.0 : 0.3;
+      this.ambientLight.color.setHex(zoneId === 'cave' ? 0x6f88a8 : 0x2a3446);
+      this.camera.far = zoneId === 'cave' ? 260 : 420;
+      this.camera.updateProjectionMatrix();
 
       this.spawnNpcs(zoneId);
       this.spawnMonsters(z);
@@ -504,7 +522,7 @@ export class Game {
     luna.position.set(3.2, 0, -2.2);
     luna.rotation.y = Math.PI;
     this.zoneGroup.add(luna);
-    this.npcs.push({ kind: 'luna', mesh: luna, r: 2.6, label: '길잡이 루나' });
+    this.npcs.push({ kind: 'luna', mesh: luna, r: 2.6, label: '길잡이 이슬' });
 
     const popo = makeNpc('popo');
     popo.position.set(-8.2, 0, 5.0);
@@ -651,7 +669,7 @@ export class Game {
     if (this.promptLock > 0) this.promptLock -= dt;
     if (this.boss && this.boss.slowT > 0) this.boss.slowT -= dt;
 
-    // 자연 회복: 힐링 게임이니까 체력은 천천히, 마나는 전투 중에도 조금씩
+    // 자연 회복: 체력은 천천히, 마나는 전투 중에도 조금씩
     const s = this.state;
     if (s.hp < this.maxHp) s.hp = Math.min(this.maxHp, s.hp + this.maxHp * 0.006 * (this.inCombat ? 0.5 : 1.6) * dt);
     if (s.mp < this.maxMp) s.mp = Math.min(this.maxMp, s.mp + (1.6 + s.stats.int * 0.12) * dt);
@@ -763,25 +781,25 @@ export class Game {
     const parts = hero.userData.parts;
     const w = this.walking || 0;
     const t = this.time;
-    const swing = Math.sin(t * 11) * 0.7 * w;
+    const swing = Math.sin(t * 10) * 0.62 * w;
     parts.legL.rotation.x = swing;
     parts.legR.rotation.x = -swing;
-    parts.armL.rotation.x = -swing * 0.8;
-    parts.cape.rotation.x = 0.12 + Math.sin(t * 3 + 0.5) * 0.06 + w * 0.25;
-    parts.body.position.y = Math.abs(Math.sin(t * 11)) * 0.05 * w + Math.sin(t * 2) * 0.012;
-    parts.head.rotation.y = Math.sin(t * 0.7) * 0.06;
+    parts.armL.rotation.x = -swing * 0.75;
+    parts.cape.rotation.x = 0.12 + Math.sin(t * 2.6 + 0.5) * 0.05 + w * 0.3;
+    parts.body.position.y = Math.abs(Math.sin(t * 10)) * 0.045 * w + Math.sin(t * 1.8) * 0.01;
+    parts.head.rotation.y = Math.sin(t * 0.6) * 0.05;
     parts.torso.rotation.y = 0;
 
     // 공격 모션
     if (this.attackAnim > 0) {
       const k = 1 - this.attackAnim / 0.34;
-      const e = Math.sin(Math.min(1, k * 1.25) * Math.PI);
-      parts.armR.rotation.x = -1.2 - e * 1.9;
-      parts.armR.rotation.z = -0.1 - e * 0.7;
-      parts.torso.rotation.y = -e * 0.55;
-      parts.armL.rotation.x = -e * 0.8;
+      const e = Math.sin(Math.min(1, k * 1.15) * Math.PI);
+      parts.armR.rotation.x = -2.7 + e * 3.0;
+      parts.armR.rotation.z = -0.18 - e * 0.35;
+      parts.torso.rotation.y = -e * 0.45;
+      parts.armL.rotation.x = -e * 0.6;
     } else {
-      parts.armR.rotation.x = lerp(parts.armR.rotation.x, -0.2 - swing * 0.2, Math.min(1, dt * 12));
+      parts.armR.rotation.x = lerp(parts.armR.rotation.x, -0.15 - swing * 0.25, Math.min(1, dt * 12));
       parts.armR.rotation.z = lerp(parts.armR.rotation.z, 0, Math.min(1, dt * 12));
     }
     if (this.dashT > 0) parts.body.rotation.x = -0.35;
@@ -1285,7 +1303,7 @@ export class Game {
     this.questEvent('kill', this.state.zone);
     if (!this.tipsShown.firstKill) {
       this.tipsShown.firstKill = true;
-      this.ui.toast('몬스터를 달래면 재료와 골드를 남겨요 🌸', 'good', 2200);
+      this.ui.toast('몬스터를 처치하면 재료와 골드를 얻습니다', 'good', 2200);
     }
   }
 
@@ -1689,12 +1707,6 @@ export class Game {
           near = { type: 'portal', label: `${z.name}으로 이동`, action: () => this.enterZone(pt.to) };
           break;
         }
-      }
-    }
-    if (!near) {
-      const m = this.nearestMonster(1.6);
-      if (m && !m.dead && m !== this.boss && !this.inCombat) {
-        near = { type: 'pat', label: '몬스터 쓰다듬기', action: () => this.patMonster(m) };
       }
     }
     if (JSON.stringify(near && near.type + near.label) !== JSON.stringify(this._nearKey)) {

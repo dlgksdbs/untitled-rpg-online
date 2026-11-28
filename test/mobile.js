@@ -59,7 +59,7 @@ async function launch(tries = 6) {
   const s0 = await page.evaluate(() => window.__api.state());
   console.log('state', JSON.stringify({ lv: s0.level, zone: s0.zone, gold: s0.gold, hp: Math.round(s0.hp) }));
 
-  // 루나에게 말 걸기
+  // 길잡이 이슬에게 말 걸기
   const npc = await page.evaluate(() => window.__api.npcPos());
   console.log('npcs', JSON.stringify(npc));
   await page.evaluate(() => { const l = window.__api.npcPos().find(n => n.kind === 'luna'); window.__api.teleport(l.x + 1.2, l.z + 1.0); });

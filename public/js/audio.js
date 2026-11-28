@@ -1,4 +1,4 @@
-/* 힐링 BGM & 효과음 — Web Audio API로 직접 합성한다. 외부 오디오 파일 없음.
+/* BGM & 효과음 — Web Audio API로 직접 합성한다. 외부 오디오 파일 없음.
    잔잔한 패드 + 느린 아르페지오 + 가끔 울리는 벨. 음소거 토글 지원. */
 
 const NOTE = (semi, base = 261.63) => base * Math.pow(2, semi / 12);

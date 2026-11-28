@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * untitled-rpg-online — 힐링 3D 웹 액션 RPG 서버
+ * 우매한 RPG — 힐링 3D 웹 액션 RPG 서버
  * - 정적 파일 서빙 + /healthz
  * - 키 기반 캐릭터 저장(/api/save, /api/load)
  * - 실시간 거래소(/api/market/*) + WebSocket(/ws) 접속자·거래 동기화
@@ -97,15 +97,15 @@ function walletOf(key) {
 const ITEM_NAMES = {
   weapon: {
     wood: '나무검', iron: '강철대검', oath: '맹세의 검', katana: '카타나', magma: '마그마 대검',
-    blood: '선혈도', winterguard: '겨울성의 재보'
+    blood: '홍엽도', winterguard: '서리결의 검'
   },
   material: {
     slimeGel: '말랑 젤리', goblinHide: '고블린 가죽', iron: '철 조각', gold: '금 조각', diamond: '다이아',
-    sandCore: '사막 모래핵', lavaRock: '용암석', bloodShard: '선혈도 파편', frostCrystal: '냉기 결정', stone: '강화석'
+    sandCore: '사막 모래핵', lavaRock: '용암석', bloodShard: '홍엽도 파편', frostCrystal: '냉기 결정', stone: '강화석'
   },
   skill: {
     strike: '강타 스킬북', multislash: '연속베기 스킬북', iai: '일섬 스킬북', font: '샘물 회복 스킬북',
-    bloodslash: '선혈 슬래쉬 스킬북', magma: '따끈 온천장 스킬북', frost: '냉기 파동 스킬북', harden: '경질화 스킬북'
+    bloodslash: '홍엽 슬래쉬 스킬북', magma: '따끈 온천장 스킬북', frost: '냉기 파동 스킬북', harden: '경질화 스킬북'
   }
 };
 
@@ -165,7 +165,7 @@ function giveItem(save, kind, id, qty = 1) {
 /* ── 라우트 ─────────────────────────────────── */
 app.get('/healthz', (req, res) => {
   res.json({
-    ok: true, name: 'untitled-rpg-online', uptime: Math.round(process.uptime()),
+    ok: true, name: 'umae-rpg', uptime: Math.round(process.uptime()),
     saves: Object.keys(saves).length, listings: market.listings.length,
     online: onlineCount(), version: '1.1.0'
   });
@@ -396,7 +396,7 @@ app.use((err, req, res, next) => {
 });
 
 if (require.main === module) {
-  server.listen(PORT, () => console.log(`untitled-rpg-online listening on :${PORT}`));
+  server.listen(PORT, () => console.log(`umae-rpg listening on :${PORT}`));
 }
 
 module.exports = { app, server, wss, saves, market };

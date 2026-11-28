@@ -24,7 +24,7 @@ const rnd = () => 't' + Math.random().toString(36).slice(2, 12);
 (async () => {
   // healthz
   const h = await api('/healthz');
-  ok(h.status === 200 && h.json.ok && h.json.name === 'untitled-rpg-online', 'healthz ok', h.json);
+  ok(h.status === 200 && h.json.ok && h.json.name === 'umae-rpg', 'healthz ok', h.json);
 
   // 저장 / 불러오기
   const keyA = rnd(), keyB = rnd();

@@ -1,5 +1,5 @@
 /* 광활한 단계별 사냥터 — 파스텔 자연 풍경, 먼 산·구름·꽃잎/반딧불
-   마을 → 고블린 숲 → 수정 동굴 → 사막 오아시스 → 온천 용암 호수 → 벚꽃 무사관 → 눈꽃 겨울성 */
+   마을 → 고블린 숲 → 수정 동굴 → 사막 오아시스 → 온천 용암 호수 → 단풍 무림관 → 서리 성채 */
 import * as THREE from '../vendor/three.module.min.js';
 import { box, sph, cone, cyl, mat } from './actors.js';
 
@@ -40,7 +40,7 @@ function tree(x, z, s = 1, blossom = false, pine = false) {
       g.add(layer);
     }
   } else {
-    const leafColors = blossom ? [0xffc2d8, 0xffd6e4, 0xffb0cc] : [0x8fd17a, 0xa8dd8f, 0x7cc06a];
+    const leafColors = blossom ? [0xd98fa6, 0xe3a8bb, 0xc97f98] : [0x5f9a4a, 0x74ad57, 0x4f8a3f];
     for (let i = 0; i < 3; i++) {
       const blob = sph(R(0.7, 1.05) * s, pick(leafColors), {}, 10);
       blob.position.set(R(-0.5, 0.5) * s, (1.7 + i * 0.45) * s, R(-0.5, 0.5) * s);
@@ -292,6 +292,7 @@ function scatter(group, count, rMin, rMax, make, opts = {}) {
   while (placed < count && guard++ < count * 8) {
     const a = R(0, Math.PI * 2), r = R(rMin, rMax);
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (Math.hypot(x, z - 22) < 12) continue;
     if (opts.avoid && opts.avoid(x, z)) continue;
     group.add(make(x, z));
     placed++;
@@ -317,15 +318,15 @@ export function buildZone(zoneId) {
 
   if (zoneId === 'village') {
     radius = 62;
-    add(groundDisc(220, 0xa8dd8f));
+    add(groundDisc(220, 0x7aa457));
     const path = groundDisc(13, 0xe8d6ae, 0.01);
     path.scale.set(1, 1, 0.8);
     group.add(path);
-    add(house(-18, -9, 0.6, 0xffb7cd, 0xfff2d8, 1.1));
-    add(house(17, -13, -0.5, 0xa8d8f0, 0xfff6e6, 1.0));
-    add(house(-22, 14, 1.2, 0xffe4a0, 0xfff2d8, 1.2));
-    add(house(21, 12, -1.1, 0xc8b6ff, 0xfff6e6, 1.0));
-    add(house(-3, -32, 0.2, 0xffc2d8, 0xfff2d8, 1.3));
+    add(house(-18, -9, 0.6, 0x9c5548, 0xd8cdb8, 1.1));
+    add(house(17, -13, -0.5, 0x4f6076, 0xd8cdb8, 1.0));
+    add(house(-22, 14, 1.2, 0x7a6a3f, 0xd8cdb8, 1.2));
+    add(house(21, 12, -1.1, 0x5a4a5e, 0xd8cdb8, 1.0));
+    add(house(-3, -32, 0.2, 0x8a4a44, 0xd8cdb8, 1.3));
     add(fountain(0, 0));
     add(shopStall(12, 4, -0.9));
     add(shopStall(24, -6, -0.6));
@@ -346,12 +347,12 @@ export function buildZone(zoneId) {
     groundColor = 0xa8dd8f;
   } else if (zoneId === 'forest') {
     radius = 70;
-    add(groundDisc(220, 0x9ed98a));
+    add(groundDisc(220, 0x5e8a44));
     const pond = new THREE.Mesh(new THREE.CircleGeometry(8, 28), mat(0x9fe0f0, { transparent: true, opacity: 0.9 }));
     pond.rotation.x = -Math.PI / 2; pond.position.set(-26, 0.02, 24);
     group.add(pond);
     scatter(group, 95, 14, 68, (x, z) => tree(x, z, R(1.1, 2.0), Math.random() < 0.12), { avoid: (x, z) => Math.hypot(x, z - 22) < 13 });
-    scatter(group, 14, 10, 60, (x, z) => {
+    scatter(group, 14, 15, 60, (x, z) => {
       const mush = new THREE.Group();
       const stem = cyl(0.1, 0.14, 0.34, 0xf3e6cc, 6); stem.position.y = 0.17;
       const cap = sph(0.28, pick([0xff9d9d, 0xffb7cd, 0xffe4a0]), {}, 10);
@@ -373,7 +374,7 @@ export function buildZone(zoneId) {
       add(hut);
       add(campfire(x + 3.4, z + 1.5));
     }
-    add(portal(0, -55, 0xa8d8f0, '루나 마을'));
+    add(portal(0, -55, 0xa8d8f0, '초록바람 마을'));
     portals.push({ to: 'village', x: 0, z: -55 });
     add(portal(50, 30, 0xbfe9ff, '수정 동굴'));
     portals.push({ to: 'cave', x: 50, z: 30 });
@@ -382,14 +383,14 @@ export function buildZone(zoneId) {
     groundColor = 0x9ed98a;
   } else if (zoneId === 'cave') {
     radius = 68;
-    add(groundDisc(220, 0x8e9cba));
-    scatter(group, 54, 8, 64, (x, z) => {
+    add(groundDisc(220, 0x5a6579));
+    scatter(group, 54, 16, 64, (x, z) => {
       const stal = new THREE.Mesh(new THREE.ConeGeometry(R(0.4, 1.0), R(1.8, 5), 6), mat(0x7c8aa8));
       stal.position.set(x, R(0.9, 2.4), z);
       stal.castShadow = true;
       return stal;
     });
-    scatter(group, 48, 6, 64, (x, z) => {
+    scatter(group, 48, 14, 64, (x, z) => {
       const c = new THREE.Mesh(new THREE.OctahedronGeometry(R(0.35, 1.2), 0), mat(pick([0x9fe8ff, 0xc8b6ff, 0xa8f0d8]), { emissive: 0x4fa8d0, emissiveIntensity: 0.35, transparent: true, opacity: 0.95 }));
       c.position.set(x, R(0.2, 1.6), z);
       c.rotation.y = R(0, 3);
@@ -419,7 +420,7 @@ export function buildZone(zoneId) {
     groundColor = 0x8e9cba;
   } else if (zoneId === 'desert') {
     radius = 74;
-    add(groundDisc(220, 0xf3d8a4));
+    add(groundDisc(220, 0xc9a86e));
     const oasis = new THREE.Mesh(new THREE.CircleGeometry(10, 30), mat(0x7fd6c6, { transparent: true, opacity: 0.9 }));
     oasis.rotation.x = -Math.PI / 2; oasis.position.set(26, 0.02, 20);
     group.add(oasis);
@@ -475,8 +476,8 @@ export function buildZone(zoneId) {
     groundColor = 0xf3d8a4;
   } else if (zoneId === 'spring') {
     radius = 70;
-    add(groundDisc(220, 0xd9b09a));
-    scatter(group, 22, 10, 66, (x, z) => {
+    add(groundDisc(220, 0x6a4a40));
+    scatter(group, 22, 16, 66, (x, z) => {
       const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(R(0.6, 1.4), 0), mat(0xa88a7a));
       rock.position.set(x, R(0.1, 0.5), z);
       rock.scale.y = 0.7;
@@ -497,7 +498,7 @@ export function buildZone(zoneId) {
       }
     }
     scatter(group, 48, 12, 66, (x, z) => tree(x, z, R(1.0, 1.7), true), { avoid: (x, z) => Math.hypot(x, z - 22) < 13 });
-    scatter(group, 18, 8, 62, (x, z) => {
+    scatter(group, 18, 15, 62, (x, z) => {
       const lr = new THREE.Mesh(new THREE.DodecahedronGeometry(R(0.4, 0.9), 0), mat(0xffa15c, { emissive: 0xff6a2a, emissiveIntensity: 0.45 }));
       lr.position.set(x, 0.25, z);
       return lr;
@@ -508,7 +509,7 @@ export function buildZone(zoneId) {
     }
     add(portal(0, -55, 0xffe4a0, '사막 오아시스'));
     portals.push({ to: 'desert', x: 0, z: -55 });
-    add(portal(48, 28, 0xffc2d4, '벚꽃 무사관'));
+    add(portal(48, 28, 0xffc2d4, '단풍 무림관'));
     portals.push({ to: 'dojo', x: 48, z: 28 });
     add(campfire(3, 3));
     add(mountains(178, 0xcda796));
@@ -516,7 +517,7 @@ export function buildZone(zoneId) {
     groundColor = 0xd9b09a;
   } else if (zoneId === 'dojo') {
     radius = 70;
-    add(groundDisc(220, 0xc9dcae));
+    add(groundDisc(220, 0x87975f));
     const path = box(9, 0.06, 78, 0xe6d3b8);
     path.position.set(0, 0.03, 0);
     group.add(path);
@@ -544,14 +545,14 @@ export function buildZone(zoneId) {
     for (const [x, z] of [[-6, 0], [6, 0], [-6, 20], [6, 20], [-9, -30], [9, -30]]) add(lantern(x, z, 0xffc2d4));
     add(portal(0, 56, 0xffc2a0, '온천 용암 호수'));
     portals.push({ to: 'spring', x: 0, z: 56 });
-    add(portal(0, -30, 0xbfe9ff, '눈꽃 겨울성'));
+    add(portal(0, -30, 0xbfe9ff, '서리 성채'));
     portals.push({ to: 'winter', x: 0, z: -30 });
     add(mountains(178, 0xbed3a6));
     ambient = { petal: petals(90, 0xffc2d8, 70, 18), fly: fireflies(40, 0xfff0c0, 62, 6) };
     groundColor = 0xc9dcae;
   } else if (zoneId === 'winter') {
     radius = 72;
-    add(groundDisc(220, 0xeef6ff));
+    add(groundDisc(220, 0xd8e4ee));
     const ice = new THREE.Mesh(new THREE.CircleGeometry(10, 30), mat(0xbfe9ff, { transparent: true, opacity: 0.82, emissive: 0x6fb8e0, emissiveIntensity: 0.2 }));
     ice.rotation.x = -Math.PI / 2; ice.position.set(-28, 0.03, 24);
     group.add(ice);
@@ -569,7 +570,7 @@ export function buildZone(zoneId) {
     castle.userData.collide = 8;
     add(castle);
     scatter(group, 54, 12, 68, (x, z) => tree(x, z, R(1.0, 1.8), false, true), { avoid: (x, z) => Math.hypot(x, z + 50) < 12 || Math.hypot(x, z - 30) < 13 });
-    scatter(group, 24, 8, 66, (x, z) => {
+    scatter(group, 24, 15, 66, (x, z) => {
       const cry = new THREE.Mesh(new THREE.OctahedronGeometry(R(0.4, 1.1), 0), mat(0xbfe9ff, { emissive: 0x6fb8e0, emissiveIntensity: 0.4, transparent: true, opacity: 0.95 }));
       cry.position.set(x, R(0.2, 0.9), z);
       return cry;
@@ -586,7 +587,7 @@ export function buildZone(zoneId) {
       spire.position.set(Math.cos(a) * 58, 5, Math.sin(a) * 58);
       group.add(spire);
     }
-    add(portal(0, 56, 0xffc2d4, '벚꽃 무사관'));
+    add(portal(0, 56, 0xffc2d4, '단풍 무림관'));
     portals.push({ to: 'dojo', x: 0, z: 56 });
     add(campfire(-6, 8));
     add(mountains(178, 0xdfeaf5));
@@ -620,12 +621,332 @@ export function buildZone(zoneId) {
     }
   }
 
+  groundDetail(zoneId, radius, group);
+  perimeter(zoneId, radius, portals, group);
+
   group.userData.colliders = colliders;
   group.userData.spawnRadius = radius - 8;
   group.userData.portals = portals;
   group.userData.radius = radius;
   group.userData.groundColor = groundColor;
   return { group, colliders, portals, ambient, radius, spawnRadius: radius - 8 };
+}
+
+
+/* ── 구역 경계 구조물 · 바닥 디테일 ───────────────────── */
+function wallBox(w, h, d, color, x, z, a, y = 0) {
+  const m = box(w, h, d, color);
+  m.position.set(x, y + h / 2, z);
+  m.rotation.y = -(a + Math.PI / 2);
+  m.castShadow = true;
+  return m;
+}
+
+function gateSign(x, z, a, color) {
+  const g = new THREE.Group();
+  const pole = cyl(0.08, 0.1, 2.2, 0x4a3626, 6);
+  pole.position.y = 1.1;
+  const board = box(1.1, 0.55, 0.08, 0x3a2b1e);
+  board.position.y = 2.0;
+  const trim = box(1.16, 0.06, 0.1, color);
+  trim.position.y = 2.24;
+  const face = box(0.9, 0.34, 0.02, 0xd8c9a8);
+  face.position.set(0, 1.98, 0.06);
+  g.add(pole, board, trim, face);
+  g.position.set(x, 0, z);
+  g.rotation.y = -(a + Math.PI / 2);
+  return g;
+}
+
+export function groundDetail(zoneId, radius, group) {
+  if (zoneId === 'village') {
+    const plaza = groundDisc(17, 0x8d8a80, 0.015);
+    group.add(plaza);
+    for (let i = 1; i <= 3; i++) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(6.6 * i, 6.75 * i, 40), mat(0x6f6c63));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.02;
+      group.add(ring);
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const path = box(3.2, 0.03, 9, 0x8d8a80);
+      path.position.set(Math.cos(a) * 21, 0.02, Math.sin(a) * 21);
+      path.rotation.y = -(a + Math.PI / 2);
+      group.add(path);
+    }
+  } else if (zoneId === 'forest') {
+    const path = box(4.2, 0.04, 44, 0x8a6f4a);
+    path.position.set(0, 0.02, -8);
+    group.add(path);
+    for (let i = 0; i < 26; i++) {
+      const a = R(0, Math.PI * 2), r = R(8, 58);
+      const patch = new THREE.Mesh(new THREE.CircleGeometry(R(1.5, 4.5), 10), mat(0x6f9a52, { transparent: true, opacity: 0.55 }));
+      patch.rotation.x = -Math.PI / 2;
+      patch.position.set(Math.cos(a) * r, 0.015, Math.sin(a) * r);
+      group.add(patch);
+    }
+  } else if (zoneId === 'cave') {
+    for (let i = 0; i < 34; i++) {
+      const a = R(0, Math.PI * 2), r = R(16, 60);
+      const slab = new THREE.Mesh(new THREE.CircleGeometry(R(1.2, 2.6), 7), mat(pick([0x525d72, 0x5a6579, 0x495264])));
+      slab.rotation.x = -Math.PI / 2;
+      slab.position.set(Math.cos(a) * r, 0.015, Math.sin(a) * r);
+      group.add(slab);
+    }
+  } else if (zoneId === 'desert') {
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const stone = box(6, 0.04, 2.6, 0xcbb488);
+      stone.position.set(Math.cos(a) * 30, 0.02, Math.sin(a) * 30);
+      stone.rotation.y = -(a + Math.PI / 2);
+      group.add(stone);
+    }
+    for (let i = 0; i < 6; i++) {
+      const col = new THREE.Group();
+      const base = box(1.4, 0.4, 1.4, 0xd8c197); base.position.y = 0.2;
+      const shaft = cyl(0.45, 0.55, 5.2, 0xd8c197, 8); shaft.position.y = 2.8;
+      const cap = box(1.3, 0.4, 1.3, 0xcbb488); cap.position.y = 5.5;
+      col.add(base, shaft, cap);
+      const a = (i / 6) * Math.PI * 2 + 0.4;
+      col.position.set(Math.cos(a) * 44, 0, Math.sin(a) * 44);
+      col.userData.collide = 1.1;
+      group.add(col);
+    }
+  } else if (zoneId === 'spring') {
+    for (let i = 0; i < 22; i++) {
+      const a = R(0, Math.PI * 2), r = R(8, 60);
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(R(0.6, 2.2), 0), mat(0x3a3336));
+      rock.position.set(Math.cos(a) * r, R(0.1, 0.4), Math.sin(a) * r);
+      rock.scale.y = 0.5;
+      group.add(rock);
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = R(0, Math.PI * 2), r = R(16, 52);
+      const crack = box(R(3, 8), 0.03, R(0.4, 0.9), 0xff7a3a);
+      crack.material = new THREE.MeshBasicMaterial({ color: 0xff7a3a, transparent: true, opacity: 0.65 });
+      crack.position.set(Math.cos(a) * r, 0.03, Math.sin(a) * r);
+      crack.rotation.y = R(0, 3);
+      group.add(crack);
+    }
+  } else if (zoneId === 'dojo') {
+    const path = box(8, 0.05, 70, 0x9a9488);
+    path.position.set(0, 0.03, 0);
+    group.add(path);
+    for (let i = 0; i < 20; i++) {
+      const a = R(0, Math.PI * 2), r = R(10, 60);
+      const tile = box(R(1.5, 3), 0.03, R(1.5, 3), 0x8a857a);
+      tile.position.set(Math.cos(a) * r, 0.02, Math.sin(a) * r);
+      tile.rotation.y = R(0, 3);
+      group.add(tile);
+    }
+  } else if (zoneId === 'winter') {
+    const path = box(6, 0.05, 70, 0xb9c9d6);
+    path.position.set(0, 0.03, 0);
+    group.add(path);
+    for (let i = 0; i < 18; i++) {
+      const a = R(0, Math.PI * 2), r = R(10, 58);
+      const ice = new THREE.Mesh(new THREE.CircleGeometry(R(2, 5), 8), mat(0xcfe8f7, { transparent: true, opacity: 0.75 }));
+      ice.rotation.x = -Math.PI / 2;
+      ice.position.set(Math.cos(a) * r, 0.02, Math.sin(a) * r);
+      group.add(ice);
+    }
+  }
+}
+
+export function perimeter(zoneId, radius, portals, group) {
+  const wallR = radius + 4;
+  const gates = (portals || []).map((p) => Math.atan2(p.z, p.x));
+  const nearGate = (a) => gates.some((ga) => Math.abs(Math.atan2(Math.sin(a - ga), Math.cos(a - ga))) < 0.2);
+  const N = 56;
+
+  if (zoneId === 'village') {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      if (nearGate(a)) continue;
+      const x = Math.cos(a) * wallR, z = Math.sin(a) * wallR;
+      group.add(wallBox(8.4, 4.2, 1.2, 0x7d786b, x, z, a));
+      group.add(wallBox(1.4, 0.9, 1.4, 0x8d8879, x, z, a, 4.2));
+      if (i % 2 === 0) group.add(wallBox(1.6, 1.0, 1.2, 0x8a8578, Math.cos(a + 0.055) * wallR, Math.sin(a + 0.055) * wallR, a + 0.055, 3.0));
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const tw = cyl(2.1, 2.4, 7, 0x9a9488, 10);
+      tw.position.set(Math.cos(a) * wallR, 3.5, Math.sin(a) * wallR);
+      group.add(tw);
+      const roof = cone(2.8, 2.2, 0x6a4a3a, 8);
+      roof.position.set(Math.cos(a) * wallR, 8.1, Math.sin(a) * wallR);
+      group.add(roof);
+    }
+    // 성문 (남쪽 포탈 방향)
+    const ga = Math.atan2(-46, 0);
+    const gx = Math.cos(ga) * wallR, gz = Math.sin(ga) * wallR;
+    group.add(wallBox(7, 5.4, 1.6, 0x9a9488, gx, gz, ga));
+    const arch = box(7.6, 1.2, 2.4, 0x8a8578);
+    arch.position.set(gx, 6.0, gz); arch.rotation.y = -(ga + Math.PI / 2);
+    group.add(arch);
+    const t1 = cyl(2.4, 2.6, 8, 0x9a9488, 10);
+    t1.position.set(gx + Math.cos(ga + Math.PI / 2) * 5.4, 4, gz + Math.sin(ga + Math.PI / 2) * 5.4);
+    const t2 = t1.clone();
+    t2.position.set(gx - Math.cos(ga + Math.PI / 2) * 5.4, 4, gz - Math.sin(ga + Math.PI / 2) * 5.4);
+    group.add(t1, t2);
+    group.add(gateSign(3.4, -50, Math.PI, 0xc9a45c));
+  } else if (zoneId === 'forest') {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      if (nearGate(a)) continue;
+      const x = Math.cos(a) * (wallR + R(-1, 2)), z = Math.sin(a) * (wallR + R(-1, 2));
+      group.add(tree(x, z, R(1.9, 2.8), Math.random() < 0.1, false));
+      if (i % 4 === 0) {
+        const cliff = new THREE.Mesh(new THREE.DodecahedronGeometry(R(4, 7), 0), mat(0x5f6a58));
+        cliff.position.set(x, R(1, 3), z);
+        cliff.scale.y = 1.4;
+        group.add(cliff);
+      }
+    }
+    for (const p of portals) {
+      const a = Math.atan2(p.z, p.x);
+      const gx = Math.cos(a) * (radius + 1.5), gz = Math.sin(a) * (radius + 1.5);
+      for (let k = -3; k <= 3; k++) {
+        const px = Math.cos(a + k * 0.09) * (radius + 1.2), pz = Math.sin(a + k * 0.09) * (radius + 1.2);
+        const post = cyl(0.22, 0.26, 3.2, 0x5f4632, 6);
+        post.position.set(px, 1.6, pz);
+        group.add(post);
+      }
+      group.add(gateSign(gx - Math.cos(a) * 2.5, gz - Math.sin(a) * 2.5, a, 0x7cae62));
+    }
+  } else if (zoneId === 'cave') {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      if (nearGate(a)) continue;
+      const x = Math.cos(a) * (wallR + R(-1, 1)), z = Math.sin(a) * (wallR + R(-1, 1));
+      const h = R(14, 26);
+      const col = cyl(R(4, 7), R(5, 8), h, pick([0x4f5a72, 0x58637c, 0x46506a]), 6);
+      col.position.set(x, h / 2 - 2, z);
+      col.rotation.y = R(0, 3);
+      group.add(col);
+      if (i % 3 === 0) {
+        const cry = new THREE.Mesh(new THREE.OctahedronGeometry(R(1.2, 2.4), 0), mat(0x6fc8e8, { emissive: 0x2f8ab0, emissiveIntensity: 0.45 }));
+        cry.position.set(x * 0.96, R(1, 4), z * 0.96);
+        group.add(cry);
+      }
+    }
+    // 동굴 입구 아치
+    for (const p of portals) {
+      const a = Math.atan2(p.z, p.x);
+      const gx = Math.cos(a) * (radius - 1), gz = Math.sin(a) * (radius - 1);
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(6, 2.2, 6, 12, Math.PI), mat(0x4a5468));
+      arch.position.set(gx, 0, gz);
+      arch.rotation.y = -(a + Math.PI / 2);
+      group.add(arch);
+    }
+  } else if (zoneId === 'desert') {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      if (nearGate(a)) continue;
+      const x = Math.cos(a) * (wallR + R(0, 6)), z = Math.sin(a) * (wallR + R(0, 6));
+      const dune = sph(R(16, 30), 0xe0c48f, {}, 10);
+      dune.scale.y = R(0.28, 0.5);
+      dune.position.set(x, -1, z);
+      group.add(dune);
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.3;
+      const ob = new THREE.Group();
+      const shaft = cyl(0.7, 1.1, 9, 0xd8c197, 4); shaft.position.y = 4.5;
+      const tip = cone(0.9, 1.6, 0xc9a45c, 4); tip.position.y = 9.8;
+      ob.add(shaft, tip);
+      ob.position.set(Math.cos(a) * (wallR - 6), 0, Math.sin(a) * (wallR - 6));
+      ob.userData.collide = 1.0;
+      group.add(ob);
+    }
+    group.add(gateSign(-4, -52, Math.PI, 0xc9a45c));
+  } else if (zoneId === 'spring') {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      if (nearGate(a)) continue;
+      const x = Math.cos(a) * (wallR + R(-1, 1)), z = Math.sin(a) * (wallR + R(-1, 1));
+      const h = R(8, 17);
+      const cliff = cyl(R(5, 8), R(6, 9), h, pick([0x2e2a2c, 0x3a3336, 0x272326]), 6);
+      cliff.position.set(x, h / 2 - 1, z);
+      cliff.rotation.y = R(0, 3);
+      group.add(cliff);
+      if (i % 5 === 0) {
+        const lava = box(1.2, h * 0.7, 0.6, 0xff7a3a);
+        lava.material = new THREE.MeshBasicMaterial({ color: 0xff7a3a, transparent: true, opacity: 0.85 });
+        lava.position.set(x * 0.97, h * 0.35, z * 0.97);
+        lava.rotation.y = -(a + Math.PI / 2);
+        group.add(lava);
+      }
+    }
+    for (const p of portals) {
+      const a = Math.atan2(p.z, p.x);
+      const gx = Math.cos(a) * (radius - 2), gz = Math.sin(a) * (radius - 2);
+      for (const side of [-1, 1]) {
+        const col = cyl(1.2, 1.5, 9, 0x2e2a2c, 6);
+        col.position.set(gx + Math.cos(a + Math.PI / 2) * side * 4, 4.5, gz + Math.sin(a + Math.PI / 2) * side * 4);
+        group.add(col);
+      }
+    }
+  } else if (zoneId === 'dojo') {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      if (nearGate(a)) continue;
+      const x = Math.cos(a) * wallR, z = Math.sin(a) * wallR;
+      group.add(wallBox(8.4, 2.6, 0.9, 0xe4d8bf, x, z, a));
+      group.add(wallBox(8.6, 0.5, 1.2, 0x5a4a52, x, z, a, 2.6));
+      if (i % 2 === 0) {
+        group.add(wallBox(0.5, 3.4, 1.0, 0x4a3a32, x, z, a, 0));
+      }
+    }
+    for (const p of portals) {
+      const a = Math.atan2(p.z, p.x);
+      const gx = Math.cos(a) * (radius + 1), gz = Math.sin(a) * (radius + 1);
+      const torii = new THREE.Group();
+      const p1 = cyl(0.35, 0.42, 7, 0x9c3f45, 8); p1.position.set(-4, 3.5, 0);
+      const p2 = p1.clone(); p2.position.x = 4;
+      const top = box(10, 0.4, 0.6, 0x9c3f45); top.position.y = 7.1;
+      const top2 = box(8.4, 0.3, 0.5, 0x8a343a); top2.position.y = 6.3;
+      torii.add(p1, p2, top, top2);
+      torii.position.set(gx, 0, gz);
+      torii.rotation.y = -(a + Math.PI / 2);
+      group.add(torii);
+    }
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + 0.2;
+      const bamboo = new THREE.Group();
+      for (let k = 0; k < 3; k++) {
+        const st = cyl(0.12, 0.14, R(5, 8), 0x7fa05a, 5);
+        st.position.set(R(-0.8, 0.8), 3, R(-0.8, 0.8));
+        bamboo.add(st);
+      }
+      bamboo.position.set(Math.cos(a) * (radius - 3), 0, Math.sin(a) * (radius - 3));
+      group.add(bamboo);
+    }
+  } else if (zoneId === 'winter') {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      if (nearGate(a)) continue;
+      const x = Math.cos(a) * wallR, z = Math.sin(a) * wallR;
+      group.add(wallBox(8.4, 4.2, 1.4, 0xcfe2f0, x, z, a));
+      group.add(wallBox(8.6, 0.6, 1.6, 0xa9c8dd, x, z, a, 4.2));
+      if (i % 3 === 0) {
+        const spire = cone(0.8, R(3, 5.5), 0xbfe0f0, 6);
+        spire.position.set(x, 6, z);
+        group.add(spire);
+      }
+    }
+    for (const p of portals) {
+      const a = Math.atan2(p.z, p.x);
+      const gx = Math.cos(a) * (radius + 1), gz = Math.sin(a) * (radius + 1);
+      const t1 = cyl(2.2, 2.6, 9, 0xdcecf7, 8); t1.position.set(gx + Math.cos(a + Math.PI / 2) * 4.2, 4.5, gz + Math.sin(a + Math.PI / 2) * 4.2);
+      const t2 = t1.clone(); t2.position.set(gx - Math.cos(a + Math.PI / 2) * 4.2, 4.5, gz - Math.sin(a + Math.PI / 2) * 4.2);
+      const r1 = cone(3, 3, 0xa9d8ff, 8); r1.position.set(t1.position.x, 10.5, t1.position.z);
+      const r2 = r1.clone(); r2.position.set(t2.position.x, 10.5, t2.position.z);
+      group.add(t1, t2, r1, r2);
+    }
+    group.add(gateSign(-4, 54, Math.PI / 2, 0xbfe9ff));
+  }
 }
 
 export function makeClouds() {

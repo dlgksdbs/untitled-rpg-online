@@ -30,13 +30,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     page.on('pageerror', (e) => errors.push(name + ' pageerror: ' + e.message));
     await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction('window.__ready===true', { timeout: 40000 });
-    await page.evaluate((n) => { document.getElementById('nameInput').value = n; }, name);
     await page.click('#startBtn');
     await sleep(900);
     return page;
   };
 
-  const A = await boot('루나');
+  const A = await boot('이슬');
   const B = await boot('모카');
 
   // 준비: A가 철 5개, B가 골드 3000

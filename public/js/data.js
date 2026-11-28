@@ -1,10 +1,10 @@
-/* 힐링 3D 액션 RPG — 게임 데이터
+/* 우매한 RPG — 게임 데이터
    무기 품질(랜덤 %) 시스템은 없다. 무기는 고정 성능 + 재료/골드 제작 + 단순 강화(+1~+10). */
 
 export const WEAPONS = [
   {
     id: 'wood', name: '나무검', atk: 10, level: 1, blade: 0x9ac97a, hilt: 0x8a6a45, len: 1.35,
-    desc: '루나 마을에서 처음 쥐는 가벼운 나무검. 나뭇잎 냄새가 난다.',
+    desc: '초록바람 마을에서 처음 쥐는 가벼운 나무검. 나뭇잎 냄새가 난다.',
     cost: 0, mats: {}
   },
   {
@@ -28,13 +28,13 @@ export const WEAPONS = [
     cost: 16000, mats: { lavaRock: 6, gold: 8, diamond: 3 }
   },
   {
-    id: 'blood', name: '선혈도', atk: 112, level: 36, blade: 0xff8fa8, hilt: 0x6a2f45, len: 2.05,
-    desc: '벚꽃 무사관에 잠들어 있던 검. 꽃잎처럼 가볍게 베어낸다.',
+    id: 'blood', name: '홍엽도', atk: 112, level: 36, blade: 0xff8fa8, hilt: 0x6a2f45, len: 2.05,
+    desc: '단풍 무림관에 잠들어 있던 검. 단풍잎처럼 가볍게 베어낸다.',
     cost: 32000, mats: { bloodShard: 5, lavaRock: 6, diamond: 5 }
   },
   {
-    id: 'winterguard', name: '겨울성의 재보', atk: 146, level: 48, blade: 0xd9f0ff, hilt: 0x9fc3e8, len: 2.1,
-    desc: '눈꽃 겨울성의 수호신이 지켜 온 전설의 검. 눈송이가 맺혀 있다.',
+    id: 'winterguard', name: '서리결의 검', atk: 146, level: 48, blade: 0xd9f0ff, hilt: 0x9fc3e8, len: 2.1,
+    desc: '서리 성채의 수호신이 지켜 온 전설의 검. 눈송이가 맺혀 있다.',
     cost: 60000, mats: { frostCrystal: 10, diamond: 8, gold: 20 }
   }
 ];
@@ -47,7 +47,7 @@ export const MATERIALS = {
   diamond: { name: '다이아', icon: '💎', color: '#9fe8ff', price: 1400 },
   sandCore: { name: '사막 모래핵', icon: '🏺', color: '#f0cf9a', price: 850 },
   lavaRock: { name: '용암석', icon: '🌋', color: '#ff9d6b', price: 1100 },
-  bloodShard: { name: '선혈도 파편', icon: '🌸', color: '#ffa9bd', price: 2400 },
+  bloodShard: { name: '홍엽도 파편', icon: '🌸', color: '#ffa9bd', price: 2400 },
   frostCrystal: { name: '냉기 결정', icon: '❄️', color: '#bfe9ff', price: 2800 },
   stone: { name: '강화석', icon: '🔮', color: '#c8b6ff', price: 400 }
 };
@@ -74,7 +74,7 @@ export const SKILLS = {
     desc: '마을 샘물 같은 기운으로 최대 체력의 38%를 회복한다.'
   },
   bloodslash: {
-    id: 'bloodslash', name: '선혈 슬래쉬', icon: '🌸', mana: 30, cd: 12, type: 'cone',
+    id: 'bloodslash', name: '홍엽 슬래쉬', icon: '🌸', mana: 30, cd: 12, type: 'cone',
     power: 2.4, radius: 6.4, arc: 150, lifesteal: 0.35,
     desc: '꽃잎이 흩날리는 넓은 베기. 가한 피해의 일부를 회복한다.'
   },
@@ -97,12 +97,12 @@ export const SKILLS = {
 
 export const ZONES = [
   {
-    id: 'village', name: '루나 마을', sub: '따뜻한 햇살이 내려앉는 시작의 마을', safe: true, level: 1,
-    palette: { sky: 0xbfe5ff, fog: 0xdcf1ff, ground: 0xa8dd8f, path: 0xe8d6ae, accent: 0xffd9a0 }
+    id: 'village', num: 0, name: '초록바람 마을', sub: '따뜻한 햇살이 내려앉는 시작의 마을', safe: true, level: 1,
+    palette: { sky: 0x9cc3e0, fog: 0xbcd2de, ground: 0x7aa457, path: 0x8d8a80, accent: 0xc9a45c }
   },
   {
-    id: 'forest', name: '고블린 숲', sub: '꽃과 나비가 가득한 고블린들의 보금자리', level: 1, rec: 1,
-    palette: { sky: 0xc7ecff, fog: 0xddf4e4, ground: 0x9ed98a, path: 0xd9c79a, accent: 0xffc2d4 },
+    id: 'forest', num: 1, name: '고블린 숲', sub: '꽃과 나비가 가득한 고블린들의 보금자리', level: 1, rec: 1,
+    palette: { sky: 0x9dbfd8, fog: 0xaec9b8, ground: 0x5e8a44, path: 0x8a6f4a, accent: 0xd98fa6 },
     monsters: [
       { type: 'goblin', name: '고블린 전사', lv: 1, hp: 46, atk: 6, speed: 1.8, exp: 14, gold: 12, count: 8, scale: 1, drops: [['goblinHide', 0.5], ['slimeGel', 0.25]] },
       { type: 'goblin', name: '고블린 약탈자', lv: 3, hp: 78, atk: 9, speed: 2.3, exp: 22, gold: 19, count: 7, scale: 1.05, drops: [['goblinHide', 0.55], ['iron', 0.18]] },
@@ -111,8 +111,8 @@ export const ZONES = [
     skills: [['strike', 0.02], ['multislash', 0.015]]
   },
   {
-    id: 'cave', name: '수정 동굴', sub: '반짝이는 수정이 밤낮없이 빛나는 동굴', level: 6, rec: 6,
-    palette: { sky: 0x9fb8e8, fog: 0xc9d6f2, ground: 0x9aa9c9, path: 0xb9c6e2, accent: 0x9fe8ff },
+    id: 'cave', num: 2, name: '수정 동굴', sub: '반짝이는 수정이 밤낮없이 빛나는 동굴', level: 6, rec: 6,
+    palette: { sky: 0x1a2230, fog: 0x2a3446, ground: 0x4a5468, path: 0x5f6a84, accent: 0x7fd6e8 },
     monsters: [
       { type: 'golem', name: '스톤 골렘', lv: 7, hp: 190, atk: 15, speed: 1.4, exp: 46, gold: 33, count: 7, scale: 1, drops: [['iron', 0.65], ['stone', 0.15]] },
       { type: 'golem', name: '수정 골렘', lv: 10, hp: 350, atk: 20, speed: 1.6, exp: 82, gold: 64, count: 7, scale: 1.1, crystal: true, drops: [['iron', 0.6], ['gold', 0.3], ['diamond', 0.14]] },
@@ -121,8 +121,8 @@ export const ZONES = [
     skills: [['frost', 0.02], ['harden', 0.015]]
   },
   {
-    id: 'desert', name: '사막 오아시스', sub: '따뜻한 모래바람과 야자수 그늘', level: 14, rec: 14,
-    palette: { sky: 0xffe4bd, fog: 0xffe9cf, ground: 0xf3d8a4, path: 0xe8c58a, accent: 0x7fd6c6 },
+    id: 'desert', num: 3, name: '사막 오아시스', sub: '따뜻한 모래바람과 야자수 그늘', level: 14, rec: 14,
+    palette: { sky: 0xd9b98a, fog: 0xe0c9a4, ground: 0xc9a86e, path: 0xcbb488, accent: 0x7fa89a },
     monsters: [
       { type: 'scorpion', name: '사막 전갈', lv: 15, hp: 540, atk: 27, speed: 1.9, exp: 145, gold: 95, count: 7, scale: 1, drops: [['sandCore', 0.4], ['slimeGel', 0.35]] },
       { type: 'mummy', name: '미라 전사', lv: 19, hp: 700, atk: 33, speed: 1.8, exp: 190, gold: 125, count: 7, scale: 1, drops: [['sandCore', 0.5], ['gold', 0.28]] },
@@ -131,8 +131,8 @@ export const ZONES = [
     skills: [['bloodslash', 0.015], ['multislash', 0.02]]
   },
   {
-    id: 'spring', name: '온천 용암 호수', sub: '김이 피어오르는 따뜻한 온천과 노을', level: 25, rec: 25,
-    palette: { sky: 0xffc9b0, fog: 0xffdcc6, ground: 0xd9b09a, path: 0xe8c0a8, accent: 0xffb27f },
+    id: 'spring', num: 4, name: '온천 용암 호수', sub: '김이 피어오르는 따뜻한 온천과 노을', level: 25, rec: 25,
+    palette: { sky: 0xb8674a, fog: 0xc9866a, ground: 0x6a4a40, path: 0x8a6a5a, accent: 0xff7a3a },
     monsters: [
       { type: 'hound', name: '용암 하운드', lv: 26, hp: 1150, atk: 48, speed: 2.8, exp: 360, gold: 240, count: 7, scale: 1.1, drops: [['lavaRock', 0.45], ['gold', 0.4]] },
       { type: 'golem', name: '용암 골렘', lv: 29, hp: 1500, atk: 55, speed: 1.4, exp: 430, gold: 290, count: 6, scale: 1.15, magma: true, drops: [['lavaRock', 0.7], ['stone', 0.2]] },
@@ -141,29 +141,29 @@ export const ZONES = [
     skills: [['magma', 0.015], ['font', 0.01]]
   },
   {
-    id: 'dojo', name: '벚꽃 무사관', sub: '꽃잎이 눈처럼 흩날리는 조용한 무사관', level: 34, rec: 34,
-    palette: { sky: 0xffe3ec, fog: 0xffeaf1, ground: 0xc9dcae, path: 0xe6d3b8, accent: 0xffb7cd },
+    id: 'dojo', num: 5, name: '단풍 무림관', sub: '단풍잎이 눈처럼 흩날리는 조용한 수련관', level: 34, rec: 34,
+    palette: { sky: 0xc9a0a8, fog: 0xd8b8bc, ground: 0x87975f, path: 0x9a9488, accent: 0xc97f98 },
     monsters: [
-      { type: 'samurai', name: '벚꽃 무사', lv: 35, hp: 2100, atk: 68, speed: 2.2, exp: 640, gold: 430, count: 6, scale: 1, drops: [['bloodShard', 0.35], ['gold', 0.5]] },
-      { type: 'samurai', name: '무사관 검객', lv: 41, hp: 2900, atk: 80, speed: 2.4, exp: 860, gold: 580, count: 4, scale: 1.08, elite: true, drops: [['bloodShard', 0.6], ['diamond', 0.4]] }
+      { type: 'samurai', name: '단풍 무사', lv: 35, hp: 2100, atk: 68, speed: 2.2, exp: 640, gold: 430, count: 6, scale: 1, drops: [['bloodShard', 0.35], ['gold', 0.5]] },
+      { type: 'samurai', name: '무림관 검객', lv: 41, hp: 2900, atk: 80, speed: 2.4, exp: 860, gold: 580, count: 4, scale: 1.08, elite: true, drops: [['bloodShard', 0.6], ['diamond', 0.4]] }
     ],
     skills: [['bloodslash', 0.02]],
     boss: {
-      type: 'bossSamurai', name: '선혈의 사무라이', title: '벚꽃 무사관의 주인', lv: 45,
+      type: 'bossSamurai', name: '홍엽의 검성', title: '단풍 무림관의 주인', lv: 45,
       hp: 9000, atk: 72, exp: 6000, gold: 5000, scale: 1.6,
       drops: [['bloodShard', 1], ['diamond', 1], ['gold', 1]]
     }
   },
   {
-    id: 'winter', name: '눈꽃 겨울성', sub: '고요한 눈 내리는 겨울의 성', level: 48, rec: 48,
-    palette: { sky: 0xcfe6ff, fog: 0xe6f2ff, ground: 0xeef6ff, path: 0xd8e8f5, accent: 0xa9d8ff },
+    id: 'winter', num: 6, name: '서리 성채', sub: '고요한 눈 내리는 겨울의 성', level: 48, rec: 48,
+    palette: { sky: 0xa8c8de, fog: 0xc0d6e4, ground: 0xd8e4ee, path: 0xb9c9d6, accent: 0x9fd0f0 },
     monsters: [
       { type: 'iceKnight', name: '얼음 기사', lv: 49, hp: 3400, atk: 86, speed: 1.9, exp: 1050, gold: 660, count: 6, scale: 1, drops: [['frostCrystal', 0.45], ['gold', 0.5]] },
-      { type: 'iceKnight', name: '겨울성 근위기사', lv: 53, hp: 4400, atk: 98, speed: 2.0, exp: 1350, gold: 840, count: 4, scale: 1.1, elite: true, drops: [['frostCrystal', 0.7], ['diamond', 0.45]] }
+      { type: 'iceKnight', name: '서리 성채 근위기사', lv: 53, hp: 4400, atk: 98, speed: 2.0, exp: 1350, gold: 840, count: 4, scale: 1.1, elite: true, drops: [['frostCrystal', 0.7], ['diamond', 0.45]] }
     ],
     skills: [['frost', 0.02]],
     boss: {
-      type: 'bossWinter', name: '겨울성 수호신', title: '눈꽃 겨울성의 마지막 수호자', lv: 55,
+      type: 'bossWinter', name: '서리 수호신', title: '서리 성채의 마지막 수호자', lv: 55,
       hp: 18000, atk: 95, exp: 14000, gold: 12000, scale: 1.9,
       drops: [['frostCrystal', 1], ['diamond', 1], ['gold', 1]]
     }
@@ -174,9 +174,9 @@ export const ZONE_BY_ID = Object.fromEntries(ZONES.map((z) => [z.id, z]));
 
 export const QUESTS = [
   {
-    id: 'q1', title: '루나 마을의 첫걸음', giver: '루나',
+    id: 'q1', title: '초록바람 마을의 첫걸음', giver: '이슬',
     goal: { kind: 'kill', zone: 'forest', count: 6 },
-    text: '고블린 숲에서 몬스터를 6마리 달래 주세요. (검을 휘둘러 보세요!)',
+    text: '고블린 숲에서 몬스터를 6마리 처치해 주세요.',
     reward: { gold: 500, exp: 120, items: { iron: 2 }, potions: { hp: 5 } }
   },
   {
@@ -186,33 +186,33 @@ export const QUESTS = [
     reward: { gold: 900, exp: 300, items: { stone: 3 } }
   },
   {
-    id: 'q3', title: '수정 동굴의 반짝임', giver: '루나',
+    id: 'q3', title: '수정 동굴의 반짝임', giver: '이슬',
     goal: { kind: 'kill', zone: 'cave', count: 6 },
-    text: '수정 동굴에서 몬스터를 6마리 달래 주세요.',
+    text: '수정 동굴에서 몬스터를 6마리 처치해 주세요.',
     reward: { gold: 1800, exp: 900, items: { iron: 5 }, skills: ['frost'] }
   },
   {
-    id: 'q4', title: '오아시스의 그늘', giver: '루나',
+    id: 'q4', title: '오아시스의 그늘', giver: '이슬',
     goal: { kind: 'kill', zone: 'desert', count: 8 },
-    text: '사막 오아시스에서 몬스터를 8마리 달래 주세요.',
+    text: '사막 오아시스에서 몬스터를 8마리 처치해 주세요.',
     reward: { gold: 4000, exp: 2600, items: { sandCore: 4 }, skills: ['multislash'] }
   },
   {
-    id: 'q5', title: '온천에 몸을 담그고', giver: '루나',
+    id: 'q5', title: '온천에 몸을 담그고', giver: '이슬',
     goal: { kind: 'kill', zone: 'spring', count: 6 },
-    text: '온천 용암 호수에서 몬스터를 6마리 달래 주세요.',
+    text: '온천 용암 호수에서 몬스터를 6마리 처치해 주세요.',
     reward: { gold: 9000, exp: 7000, items: { lavaRock: 4 }, skills: ['font'] }
   },
   {
-    id: 'q6', title: '벚꽃 아래의 결투', giver: '루나',
+    id: 'q6', title: '단풍잎 아래의 결투', giver: '이슬',
     goal: { kind: 'boss', zone: 'dojo' },
-    text: '벚꽃 무사관의 주인, 선혈의 사무라이와 겨뤄 보세요.',
+    text: '단풍 무림관의 주인, 홍엽의 검성과 겨뤄 보세요.',
     reward: { gold: 18000, exp: 16000, items: { bloodShard: 3 }, skills: ['bloodslash'] }
   },
   {
-    id: 'q7', title: '눈꽃의 끝에서', giver: '루나',
+    id: 'q7', title: '서리의 끝에서', giver: '이슬',
     goal: { kind: 'boss', zone: 'winter' },
-    text: '눈꽃 겨울성의 수호신과 마지막 춤을 춰 보세요.',
+    text: '서리 성채의 수호신과 마지막 춤을 춰 보세요.',
     reward: { gold: 40000, exp: 40000, items: { frostCrystal: 5, diamond: 3 }, skills: ['magma', 'harden'] }
   }
 ];

@@ -2,7 +2,7 @@
   "name": "untitled-rpg-online",
   "version": "1.0.0",
   "private": true,
-  "description": "루나 마을에서 시작하는 힐링 3D 액션 RPG — 벚꽃 무사관·눈꽃 겨울성까지 (Three.js, 모바일 터치)",
+  "description": "우매한 RPG — 7개 구역을 잇는 정통 3D 판타지 액션 RPG (Three.js · 모바일 · 실시간 거래소)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -23,7 +23,8 @@
     "mobile",
     "healing",
     "korean",
-    "web-game"
+    "web-game",
+    "trade"
   ],
   "license": "MIT",
   "dependencies": {

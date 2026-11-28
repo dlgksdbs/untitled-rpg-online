@@ -12,8 +12,6 @@ window.__audio = audio;
   try {
     await game.boot();
     ui.attach(game);
-    const nameEl = document.getElementById('nameInput');
-    if (nameEl) nameEl.value = game.state.name || '한윤';
     document.getElementById('startOverlay').classList.remove('hidden');
     window.__api = game.debug();
     window.__ready = true;
