@@ -4,6 +4,21 @@ import * as THREE from '../vendor/three.module.min.js';
 import { box, sph, cone, cyl, mat } from './actors.js';
 
 const R = (a, b) => a + Math.random() * (b - a);
+let DOT_TEX = null;
+function dotTexture() {
+  if (DOT_TEX) return DOT_TEX;
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.45, 'rgba(255,255,255,0.75)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 32, 32);
+  DOT_TEX = new THREE.CanvasTexture(c);
+  return DOT_TEX;
+}
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 function groundDisc(radius, color, y = 0) {
@@ -250,7 +265,7 @@ function petals(count, color, radius, height) {
     data.push({ x, y, z, vy: R(0.3, 0.9), ph: R(0, 6.28), sp: R(0.5, 1.2) });
   }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const m = new THREE.PointsMaterial({ color, size: 0.24, transparent: true, opacity: 0.9, depthWrite: false, sizeAttenuation: true });
+  const m = new THREE.PointsMaterial({ color, size: 0.2, map: dotTexture(), alphaTest: 0.02, transparent: true, opacity: 0.8, depthWrite: false, sizeAttenuation: true });
   const p = new THREE.Points(geo, m);
   p.userData = { data, kind: 'petal', radius, height };
   return p;
@@ -266,7 +281,7 @@ function fireflies(count, color, radius, height = 6) {
     data.push({ x, y, z, ph: R(0, 6.28), sp: R(0.4, 1.0), r: R(0.8, 2.0) });
   }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const m = new THREE.PointsMaterial({ color, size: 0.2, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending });
+  const m = new THREE.PointsMaterial({ color, size: 0.26, map: dotTexture(), transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending });
   const p = new THREE.Points(geo, m);
   p.userData = { data, kind: 'firefly', radius };
   return p;
@@ -320,7 +335,7 @@ export function buildZone(zoneId) {
     const pond = new THREE.Mesh(new THREE.CircleGeometry(7, 28), mat(0x9fe0f0, { transparent: true, opacity: 0.88 }));
     pond.rotation.x = -Math.PI / 2; pond.position.set(30, 0.02, -26);
     group.add(pond);
-    scatter(group, 62, 16, 60, (x, z) => tree(x, z, R(1.0, 1.8), Math.random() < 0.25), { avoid: nearCenter(13) });
+    scatter(group, 62, 16, 60, (x, z) => tree(x, z, R(1.0, 1.8), Math.random() < 0.25), { avoid: nearCenter(25) });
     scatter(group, 46, 8, 56, (x, z) => flowerPatch(x, z, pick([0xffb7cd, 0xfff0b8, 0xbfe9ff, 0xd8c2ff, 0xffffff])));
     for (const [x, z] of [[-12, -2], [12, -2], [-22, 0], [22, 0], [-6, 12], [6, 12], [-4, -20], [4, 26]]) add(lantern(x, z));
     scatter(group, 12, 20, 52, (x, z) => rocks(x, z, R(0.7, 1.3), 0xb9b4a8));
@@ -335,7 +350,7 @@ export function buildZone(zoneId) {
     const pond = new THREE.Mesh(new THREE.CircleGeometry(8, 28), mat(0x9fe0f0, { transparent: true, opacity: 0.9 }));
     pond.rotation.x = -Math.PI / 2; pond.position.set(-26, 0.02, 24);
     group.add(pond);
-    scatter(group, 95, 10, 68, (x, z) => tree(x, z, R(1.1, 2.0), Math.random() < 0.12), { avoid: (x, z) => Math.hypot(x, z - 22) < 7 });
+    scatter(group, 95, 14, 68, (x, z) => tree(x, z, R(1.1, 2.0), Math.random() < 0.12), { avoid: (x, z) => Math.hypot(x, z - 22) < 13 });
     scatter(group, 14, 10, 60, (x, z) => {
       const mush = new THREE.Group();
       const stem = cyl(0.1, 0.14, 0.34, 0xf3e6cc, 6); stem.position.y = 0.17;
@@ -481,7 +496,7 @@ export function buildZone(zoneId) {
         group.add(st);
       }
     }
-    scatter(group, 48, 10, 66, (x, z) => tree(x, z, R(1.0, 1.7), true));
+    scatter(group, 48, 12, 66, (x, z) => tree(x, z, R(1.0, 1.7), true), { avoid: (x, z) => Math.hypot(x, z - 22) < 13 });
     scatter(group, 18, 8, 62, (x, z) => {
       const lr = new THREE.Mesh(new THREE.DodecahedronGeometry(R(0.4, 0.9), 0), mat(0xffa15c, { emissive: 0xff6a2a, emissiveIntensity: 0.45 }));
       lr.position.set(x, 0.25, z);
@@ -524,7 +539,7 @@ export function buildZone(zoneId) {
       torii.position.set(0, 0, z);
       group.add(torii);
     }
-    scatter(group, 62, 12, 68, (x, z) => tree(x, z, R(1.1, 1.9), true), { avoid: (x, z) => Math.abs(x) < 8 });
+    scatter(group, 62, 12, 68, (x, z) => tree(x, z, R(1.1, 1.9), true), { avoid: (x, z) => Math.abs(x) < 8 || Math.hypot(x, z - 22) < 13 });
     scatter(group, 26, 6, 64, (x, z) => flowerPatch(x, z, pick([0xffb7cd, 0xffffff, 0xffd6e4])));
     for (const [x, z] of [[-6, 0], [6, 0], [-6, 20], [6, 20], [-9, -30], [9, -30]]) add(lantern(x, z, 0xffc2d4));
     add(portal(0, 56, 0xffc2a0, '온천 용암 호수'));
@@ -553,7 +568,7 @@ export function buildZone(zoneId) {
     castle.position.set(0, 0, -56);
     castle.userData.collide = 8;
     add(castle);
-    scatter(group, 54, 12, 68, (x, z) => tree(x, z, R(1.0, 1.8), false, true), { avoid: (x, z) => Math.hypot(x, z + 50) < 12 });
+    scatter(group, 54, 12, 68, (x, z) => tree(x, z, R(1.0, 1.8), false, true), { avoid: (x, z) => Math.hypot(x, z + 50) < 12 || Math.hypot(x, z - 30) < 13 });
     scatter(group, 24, 8, 66, (x, z) => {
       const cry = new THREE.Mesh(new THREE.OctahedronGeometry(R(0.4, 1.1), 0), mat(0xbfe9ff, { emissive: 0x6fb8e0, emissiveIntensity: 0.4, transparent: true, opacity: 0.95 }));
       cry.position.set(x, R(0.2, 0.9), z);
@@ -581,8 +596,10 @@ export function buildZone(zoneId) {
 
   // 가까운 덤불
   if (zoneId !== 'cave' && zoneId !== 'desert') {
+    const spawnY = zoneId === 'winter' ? 30 : (zoneId === 'village' ? 10 : 22);
     for (let i = 0; i < 70; i++) {
       const a = R(0, Math.PI * 2), r = R(10, 64);
+      if (Math.hypot(Math.cos(a) * r, Math.sin(a) * r - spawnY) < 9) continue;
       const bush = sph(R(0.35, 0.85), zoneId === 'winter' ? 0xdcecf5 : pick([0x7fc06a, 0x8fd17a, 0x6fbf6a]), {}, 6);
       bush.position.set(Math.cos(a) * r, R(0.1, 0.25), Math.sin(a) * r);
       bush.scale.y = 0.7;
