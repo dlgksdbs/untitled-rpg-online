@@ -583,8 +583,8 @@ export function buildZone(zoneId) {
   if (zoneId !== 'cave' && zoneId !== 'desert') {
     for (let i = 0; i < 70; i++) {
       const a = R(0, Math.PI * 2), r = R(10, 64);
-      const bush = sph(R(0.5, 1.3), zoneId === 'winter' ? 0xdcecf5 : pick([0x7fc06a, 0x8fd17a, 0x6fbf6a]), {}, 6);
-      bush.position.set(Math.cos(a) * r, R(0.2, 0.4), Math.sin(a) * r);
+      const bush = sph(R(0.35, 0.85), zoneId === 'winter' ? 0xdcecf5 : pick([0x7fc06a, 0x8fd17a, 0x6fbf6a]), {}, 6);
+      bush.position.set(Math.cos(a) * r, R(0.1, 0.25), Math.sin(a) * r);
       bush.scale.y = 0.7;
       group.add(bush);
     }

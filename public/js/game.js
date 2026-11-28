@@ -598,7 +598,7 @@ export class Game {
     if (!z.boss) return;
     const b = z.boss;
     this.bossDead = this.state.bossKilled[z.id] || 0;
-    const mesh = makeMonster(b.type, { scale: b.scale || 1.5 });
+    const mesh = makeMonster(b.type, { scale: (b.scale || 1.5) * 0.86 });
     const pos = z.id === 'dojo' ? new THREE.Vector3(0, 0, -16) : new THREE.Vector3(0, 0, -26);
     mesh.position.copy(pos);
     this.zoneGroup.add(mesh);
@@ -747,7 +747,7 @@ export class Game {
     if (this.boss && !this.boss.dead) {
       const dx = p.x - this.boss.mesh.position.x, dz = p.z - this.boss.mesh.position.z;
       const d = Math.hypot(dx, dz);
-      const min = 1.6 * (this.boss.def.scale || 1.5);
+      const min = 1.9 * ((this.boss.def.scale || 1.5) * 0.86);
       if (d < min && d > 0.001) {
         p.x = this.boss.mesh.position.x + (dx / d) * min;
         p.z = this.boss.mesh.position.z + (dz / d) * min;

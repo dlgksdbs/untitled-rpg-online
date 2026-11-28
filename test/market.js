@@ -5,8 +5,12 @@ const fs = require('fs');
 const path = require('path');
 let puppeteer;
 try { puppeteer = require('puppeteer'); } catch (e) { puppeteer = require('/workspace/.cache/uitest/node_modules/puppeteer'); }
-const mod = require('../server.js');
-const srv = (mod.server || mod).listen(3110, () => console.log('market test server 3110'));
+const BASE = process.env.LIVE_URL || 'http://127.0.0.1:3110';
+let srv = null;
+if (!process.env.LIVE_URL) {
+  const mod = require('../server.js');
+  srv = (mod.server || mod).listen(3110, () => console.log('market test server 3110'));
+}
 const OUT = '/workspace/screenshots-untitled-rpg-market';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -24,7 +28,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const page = await browser.newPage();
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
     page.on('pageerror', (e) => errors.push(name + ' pageerror: ' + e.message));
-    await page.goto('http://127.0.0.1:3110/', { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction('window.__ready===true', { timeout: 40000 });
     await page.evaluate((n) => { document.getElementById('nameInput').value = n; }, name);
     await page.click('#startBtn');
@@ -130,12 +134,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await B.screenshot({ path: path.join(OUT, '07-b-weapon-bought.png') });
 
   // 서버 상태 확인
-  const health = await (await fetch('http://127.0.0.1:3110/healthz')).json();
+  const health = await (await fetch(BASE + '/healthz')).json();
   console.log('health:', JSON.stringify(health));
-  const market = await (await fetch('http://127.0.0.1:3110/api/market')).json();
+  const market = await (await fetch(BASE + '/api/market')).json();
   console.log('server listings:', market.listings.length, 'online:', market.online.length);
 
   console.log('ERRORS', errors.length, errors.slice(0, 4));
   for (const b of browsers) await b.close();
-  srv.close();
+  if (srv) srv.close();
 })().catch((e) => { console.error('FATAL', e); process.exit(1); });
