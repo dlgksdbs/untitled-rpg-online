@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#bfe5ff" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<title>루나 마을 이야기 — 힐링 3D 액션 RPG</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌿</text></svg>" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div id="app">
+  <canvas id="scene"></canvas>
+  <div id="dmgLayer"></div>
+  <div id="vignette"></div>
+
+  <header id="topbar">
+    <div id="profile">
+      <div class="avatar">🧝</div>
+      <div class="pl">
+        <div class="pname"><span id="pname">한윤</span><span id="plv">Lv.1</span></div>
+        <div class="bar hp"><i id="hpfill"></i><span id="hptext">134/134</span></div>
+        <div class="bar mp"><i id="mpfill"></i><span id="mptext">64/64</span></div>
+        <div class="bar xp"><i id="xpfill"></i><span id="xptext">0/60</span></div>
+      </div>
+    </div>
+    <div id="topright">
+      <div id="goldChip">🪙 <b id="gold">150</b></div>
+      <div id="topbtns">
+        <button class="iconbtn" id="btnMap" title="지도">🗺️</button>
+        <button class="iconbtn" id="btnInv" title="가방">🎒</button>
+        <button class="iconbtn" id="btnSkills" title="스킬">✨</button>
+        <button class="iconbtn" id="btnMarket" title="거래소">🏪</button>
+        <button class="iconbtn" id="btnMute" title="소리">🔔</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="zoneChip"><b id="zoneName">루나 마을</b><span id="zoneSub">따뜻한 햇살이 내려앉는 시작의 마을</span></div>
+
+  <div id="questCard">
+    <div class="qhead"><span>📖</span><b id="questTitle">퀘스트</b><i id="questCount"></i></div>
+    <div id="questText">길잡이 루나에게 말을 걸어 보세요.</div>
+  </div>
+
+  <div id="bossBar" class="hidden">
+    <div class="bossname"><span id="bossName">보스</span><i id="bossPhase"></i></div>
+    <div class="bossTrack"><i id="bossFill"></i></div>
+  </div>
+
+  <div id="prompt" class="hidden">
+    <button id="promptBtn">말 걸기</button>
+  </div>
+
+  <div id="stick">
+    <div id="stickBase"><div id="stickKnob"></div><span class="stickHint">이동</span></div>
+  </div>
+
+  <div id="actions">
+    <div id="potions">
+      <button class="pot" id="hpPot">🍓<span id="hpPotN">3</span></button>
+      <button class="pot" id="mpPot">🫐<span id="mpPotN">2</span></button>
+    </div>
+    <div id="skillSlots">
+      <button class="skill" data-slot="0"><span class="ico">💥</span><i class="cdmask"></i><span class="key">1</span></button>
+      <button class="skill" data-slot="1"><span class="ico">✨</span><i class="cdmask"></i><span class="key">2</span></button>
+      <button class="skill" data-slot="2"><span class="ico">🌸</span><i class="cdmask"></i><span class="key">3</span></button>
+    </div>
+    <button id="dashBtn"><span>💨</span><i class="cdmask"></i></button>
+    <button id="atkBtn"><span>⚔️</span></button>
+  </div>
+
+  <div id="toasts"></div>
+
+  <div id="modalWrap" class="hidden">
+    <div id="modal">
+      <div class="mhead"><b id="modalTitle">가방</b><button id="modalClose">✕</button></div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="startOverlay">
+    <div class="startCard">
+      <div class="leaf">🌿</div>
+      <h1>루나 마을 이야기</h1>
+      <p class="sub">따뜻한 바람이 부는 사냥터를 산책하며<br/>한 뼘씩 자라는 힐링 3D 액션 RPG</p>
+      <label class="nameLabel">모험가 이름
+        <input id="nameInput" maxlength="8" value="한윤" autocomplete="off" />
+      </label>
+      <button id="startBtn">모험 시작 🌱</button>
+      <p class="hint">왼쪽 스틱으로 걷고 · 화면을 끌어 시점을 돌리고 · ⚔️ 로 검을 휘둘러요</p>
+    </div>
+  </div>
+
+  <div id="fade"></div>
+  <div id="flash"></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

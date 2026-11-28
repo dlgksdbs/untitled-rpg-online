@@ -1,0 +1,33 @@
+{
+  "name": "untitled-rpg-online",
+  "version": "1.0.0",
+  "private": true,
+  "description": "루나 마을에서 시작하는 힐링 3D 액션 RPG — 벚꽃 무사관·눈꽃 겨울성까지 (Three.js, 모바일 터치)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node test/api.js",
+    "test:mobile": "node test/mobile.js",
+    "test:live": "node test/live.js",
+    "test:market": "node test/market.js",
+    "test:zones": "node test/zones.js",
+    "test:boot": "node test/boot.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "rpg",
+    "threejs",
+    "mobile",
+    "healing",
+    "korean",
+    "web-game"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^5.3.0",
+    "ws": "^8.23.1"
+  }
+}
