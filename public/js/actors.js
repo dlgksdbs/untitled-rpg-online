@@ -483,7 +483,8 @@ export function makeMonster(type, style = {}) {
     skirt.position.y = 0.55;
     const torso = box(0.9, 0.9, 0.55, robe); torso.position.y = 1.5;
     const sash = box(0.96, 0.16, 0.6, 0xff8fa8); sash.position.y = 1.1;
-    const shoulder = box(1.3, 0.2, 0.6, 0x8a8a92); shoulder.position.y = 1.9;
+    const paL = box(0.42, 0.18, 0.62, 0x8a8a92); paL.position.set(-0.6, 1.88, 0);
+    const paR = paL.clone(); paR.position.x = 0.6;
     const head = new THREE.Group(); head.position.y = 2.3;
     const faceM = box(0.44, 0.44, 0.38, 0xe8c8a8);
     const mask = box(0.46, 0.18, 0.4, 0xa81838); mask.position.set(0, -0.14, 0.01);
@@ -498,7 +499,7 @@ export function makeMonster(type, style = {}) {
     const armR = armL.clone(); armR.position.x = 0.56;
     const kat1 = swordIn(0xffc2d8, 0x3a1a24, 2.0); kat1.position.set(0.8, 1.1, 0.15); kat1.rotation.z = 0.45;
     const kat2 = swordIn(0xff8fa8, 0x3a1a24, 2.0); kat2.position.set(-0.8, 1.1, 0.15); kat2.rotation.z = -0.45;
-    body.add(skirt, torso, sash, shoulder, head, armL, armR, kat1, kat2);
+    body.add(skirt, torso, sash, paL, paR, head, armL, armR, kat1, kat2);
     height = 2.9;
     parts = { body: torso, head };
   } else if (type === 'bossWinter') {
