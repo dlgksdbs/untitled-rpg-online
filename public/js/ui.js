@@ -1,6 +1,7 @@
 /* HUD · 메뉴(가방/스킬/지도/대장간/상점/퀘스트) · 조이스틱 & 버튼 */
-import { WEAPONS, MATERIALS, SKILLS, ZONES, ZONE_BY_ID, QUESTS, SHOP, SHOP_MATS, MAX_ENHANCE, enhanceCost, weaponAtk, STATS } from './data.js';
+import { WEAPONS, MATERIALS, SKILLS, ZONES, ZONE_BY_ID, QUESTS, SHOP, SHOP_MATS, MAX_ENHANCE, enhanceCost, weaponAtk, STATS, GATES } from './data.js';
 import { audio } from './audio.js';
+import { createFullscreenToggle } from './fullscreen.js';
 
 const $ = (id) => document.getElementById(id);
 const W = Object.fromEntries(WEAPONS.map((w) => [w.id, w]));
@@ -111,6 +112,32 @@ export class UI {
     });
 
     $('promptBtn').addEventListener('click', () => { audio.init(); g().interact(); });
+
+    // 전체화면 토글 (우측 상단 ⛶)
+    const fsBtn = $('btnFull');
+    if (fsBtn) {
+      const fs = createFullscreenToggle({
+        buttons: [fsBtn],
+        onChange: (on) => {
+          fsBtn.textContent = on ? '⤡' : '⛶';
+          fsBtn.classList.toggle('is-on', on);
+          // 전체화면 전환 뒤 캔버스 크기 다시 맞추기
+          setTimeout(() => { if (g() && g().resize) g().resize(); }, 120);
+        },
+        onError: (why) => {
+          if (why === 'unsupported') this.toast('이 브라우저에서는 전체화면을 지원하지 않아요. 홈 화면에 추가하면 더 넓게 즐길 수 있어요', 'warn', 2400);
+          else this.toast('전체화면 전환이 거부됐어요. 잠시 후 다시 눌러 주세요', 'warn', 2000);
+        }
+      });
+      fsBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        audio.init();
+        fsBtn.classList.remove('pulse');
+        void fsBtn.offsetWidth;
+        fsBtn.classList.add('pulse');
+        fs.toggle();
+      });
+    }
     $('modalClose').addEventListener('click', () => this.closeAll());
     $('modalWrap').addEventListener('click', (e) => { if (e.target === $('modalWrap')) this.closeAll(); });
 
@@ -138,6 +165,11 @@ export class UI {
         this.openPanel(this.panel);
       } else if (act === 'travel') {
         gg.travel(id);
+      } else if (act === 'rename') {
+        const input = $('nameIn');
+        const r = gg.renamePlayer(input ? input.value : '');
+        this.toast(r.ok ? `이름을 「${gg.state.name}」로 바꿨어요` : r.msg, r.ok ? 'good' : 'warn', 1800);
+        this.openPanel('map');
       } else if (act === 'stat') {
         gg.spendStat(id);
         this.openPanel(this.panel);
@@ -181,7 +213,8 @@ export class UI {
     this.updateHUD();
     this.updateQuest();
     this.startMinimap();
-    this.toast('초록바람 마을. 길잡이 이슬에게 말을 걸어 보세요', 'good', 3200);
+    this.toast('초록바람 마을. 북문으로 걸어 나가면 고블린 숲이에요', 'good', 3200);
+    setTimeout(() => this.toast('길잡이 이슬·대장장이 포포·상인 코코가 광장에 모여 있어요', 'good', 3000), 2200);
   }
 
   /* ── HUD ──────────────────────────────── */
@@ -189,6 +222,7 @@ export class UI {
     if (!this.game) return;
     const g = this.game, s = g.state;
     $('plv').textContent = 'Lv.' + s.level;
+    if ($('pname')) $('pname').textContent = s.name || '모험가';
     $('gold').textContent = s.gold.toLocaleString();
     $('hpPotN').textContent = s.potions.hp || 0;
     $('mpPotN').textContent = s.potions.mp || 0;
@@ -530,15 +564,22 @@ export class UI {
 
   renderMap(g) {
     const s = g.state;
-    let html = `<div class="hintline" style="margin-bottom:10px">포탈을 직접 걸어가도 되고, 여기서 바로 이동할 수도 있어요. 사냥터는 언제나 열려 있어요 🌿</div>`;
+    let html = `<div class="sec"><h3>🪪 모험가 이름</h3>
+      <div class="card"><div class="row" style="gap:6px">
+        <input class="priceIn" id="nameIn" maxlength="10" value="${(s.name || '모험가').replace(/"/g, '&quot;')}" style="flex:1;min-width:0" />
+        <button class="btn" data-act="rename">저장</button>
+      </div></div></div>`;
+    html += `<div class="hintline" style="margin-bottom:10px">마을 북문을 걸어 나가면 고블린 숲, 그 숲에서 서쪽 동굴·남동쪽 협곡·북쪽 다리로 이어진다. 문 앞까지 걸어가면 다음 지역으로 넘어가고, 지도로 바로 이동할 수도 있다 🌿</div>`;
     for (const z of ZONES) {
       const cur = s.zone === z.id;
       const icon = { village: '🏡', forest: '🌳', cave: '💎', desert: '🌴', spring: '♨️', dojo: '🌸', winter: '❄️' }[z.id] || '🌿';
+      const out = (GATES[z.id] || []).map((gt) => `<span class="mat">${ZONE_BY_ID[gt.to].name} · ${gt.via}</span>`).join(' ');
       html += `<div class="card zonecard ${cur ? 'cur' : ''}">
         <div class="dot">${icon}</div>
         <div class="grow"><div class="name">${z.name} ${cur ? '<span class="tag">지금 여기</span>' : ''}</div>
         <div class="sub">${z.sub}</div>
-        <div class="sub" style="margin-top:2px">${z.safe ? '안전한 마을' : `권장 Lv.${z.rec}`} ${z.boss ? `· 보스 ${z.boss.name}` : ''}</div></div>
+        <div class="sub" style="margin-top:2px">${z.safe ? '안전한 마을' : `권장 Lv.${z.rec}`} ${z.boss ? `· 보스 ${z.boss.name}` : ''}</div>
+        ${out ? `<div class="sub" style="margin-top:3px;opacity:.85">↔ ${out}</div>` : ''}</div>
         ${cur ? '<span class="tag">✓</span>' : `<button class="btn" data-act="travel" data-id="${z.id}">이동</button>`}
       </div>`;
     }

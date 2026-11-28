@@ -12,7 +12,10 @@
     "test:live": "node test/live.js",
     "test:market": "node test/market.js",
     "test:zones": "node test/zones.js",
-    "test:boot": "node test/boot.js"
+    "test:boot": "node test/boot.js",
+    "test:plates": "node test/plates.js",
+    "test:world": "node test/world.js",
+    "test:motion": "node test/motion.js"
   },
   "engines": {
     "node": ">=18"

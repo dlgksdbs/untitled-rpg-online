@@ -12,6 +12,7 @@
 <body>
 <div id="app">
   <canvas id="scene"></canvas>
+  <div id="plateLayer"></div>
   <div id="dmgLayer"></div>
   <div id="vignette"></div>
 
@@ -19,7 +20,7 @@
     <div id="profile">
       <div class="avatar">⚔</div>
       <div class="pl">
-        <div class="pname"><span id="plv">Lv.1</span></div>
+        <div class="pname"><span id="pname">모험가</span><span id="plv">Lv.1</span></div>
         <div class="bar hp"><i id="hpfill"></i><span id="hptext">134/134</span></div>
         <div class="bar mp"><i id="mpfill"></i><span id="mptext">64/64</span></div>
         <div class="bar xp"><i id="xpfill"></i><span id="xptext">0/60</span></div>
@@ -33,6 +34,7 @@
         <button class="iconbtn" id="btnSkills" title="스킬">✨</button>
         <button class="iconbtn" id="btnMarket" title="거래소">🏪</button>
         <button class="iconbtn" id="btnMute" title="소리">🔔</button>
+        <button class="iconbtn" id="btnFull" title="전체화면" aria-label="전체화면">⛶</button>
       </div>
     </div>
   </header>
@@ -88,7 +90,7 @@
       <h1>우매한 RPG</h1>
       <p class="sub">초원에서 성채까지, 일곱 구역을 잇는<br/>정통 3D 판타지 액션 RPG</p>
       <button id="startBtn">모험 시작</button>
-      <p class="hint">왼쪽 스틱 이동 · 화면 드래그 시점 · ⚔️ 공격 · 💨 회피 · 1·2·3 스킬</p>
+      <p class="hint">왼쪽 스틱 이동 · 화면 드래그 시점 · ⚔️ 공격 · 💨 회피 · 1·2·3 스킬<br/>북문을 걸어 나가면 고블린 숲으로 이어집니다</p>
     </div>
   </div>
 

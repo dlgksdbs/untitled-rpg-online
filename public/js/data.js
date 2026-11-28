@@ -172,6 +172,41 @@ export const ZONES = [
 
 export const ZONE_BY_ID = Object.fromEntries(ZONES.map((z) => [z.id, z]));
 
+/* ── 월드 연결 구조 (제없알 1세계 참고) ─────────────────────
+   · 초록바람 마을(아담한 중심) 북문 → 1구역 고블린 숲
+   · 고블린 숲은 분기점: 서쪽 동굴 입구 → 수정 동굴 → 용암 통로 → 온천 용암 호수
+     북쪽 다리 → 단풍 무림관 → 설산 길 → 서리 성채
+     남동쪽 모래 협곡 → 사막 오아시스
+   · 문/다리/동굴 입구로 걸어 들어가면 다음 구역으로 이어진다. */
+export const GATES = {
+  village: [
+    { to: 'forest', x: 0, z: -30, label: '고블린 숲', via: '북문', kind: 'gate' }
+  ],
+  forest: [
+    { to: 'village', x: 0, z: 50, label: '초록바람 마을', via: '남쪽 숲길', kind: 'gate' },
+    { to: 'cave', x: -54, z: 4, label: '수정 동굴', via: '서쪽 동굴 입구', kind: 'cave' },
+    { to: 'desert', x: 44, z: 40, label: '사막 오아시스', via: '남동쪽 모래 협곡', kind: 'canyon' },
+    { to: 'dojo', x: 6, z: -52, label: '단풍 무림관', via: '북쪽 다리', kind: 'bridge' }
+  ],
+  cave: [
+    { to: 'forest', x: 54, z: -4, label: '고블린 숲', via: '동쪽 출구', kind: 'cave' },
+    { to: 'spring', x: -34, z: 46, label: '온천 용암 호수', via: '용암 통로', kind: 'cave' }
+  ],
+  desert: [
+    { to: 'forest', x: -44, z: -40, label: '고블린 숲', via: '북서쪽 숲길', kind: 'canyon' }
+  ],
+  spring: [
+    { to: 'cave', x: 34, z: -48, label: '수정 동굴', via: '용암 통로', kind: 'cave' }
+  ],
+  dojo: [
+    { to: 'forest', x: -6, z: 54, label: '고블린 숲', via: '남쪽 다리', kind: 'bridge' },
+    { to: 'winter', x: 0, z: -52, label: '서리 성채', via: '설산 길', kind: 'snow' }
+  ],
+  winter: [
+    { to: 'dojo', x: 0, z: 54, label: '단풍 무림관', via: '설산 길', kind: 'snow' }
+  ]
+};
+
 export const QUESTS = [
   {
     id: 'q1', title: '초록바람 마을의 첫걸음', giver: '이슬',

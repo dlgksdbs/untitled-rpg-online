@@ -173,7 +173,7 @@ export function makeHero(weaponDef) {
   const handSocket = new THREE.Group();
   handSocket.position.set(0, -0.58, 0.02);
   const weapon = makeWeapon(weaponDef);
-  weapon.rotation.set(2.0, 0, -0.12);
+  weapon.rotation.set(2.28, 0, -0.1);
   handSocket.add(weapon);
   armR.add(handSocket);
 
@@ -202,7 +202,7 @@ export function setHeroWeapon(hero, def, enh) {
   const p = hero.userData.parts;
   p.hand.remove(p.weapon);
   p.weapon = makeWeapon(def, enh);
-  p.weapon.rotation.set(2.0, 0, -0.12);
+  p.weapon.rotation.set(2.28, 0, -0.1);
   p.hand.add(p.weapon);
 }
 
@@ -267,7 +267,7 @@ export function makeMonster(type, style = {}) {
     w.rotation.z = 0.15;
     body.add(legL, legR, torso, vest, head, armL, armR, w);
     height = 1.9;
-    parts = { body: torso, head };
+    parts = { body: torso, head, armL, armR, legL, legR, weapon: w };
   } else if (type === 'orc') {
     const skinC = 0x6a8f4f;
     const legL = box(0.24, 0.62, 0.28, 0x3a3228); legL.position.set(-0.2, 0.31, 0);
@@ -292,7 +292,7 @@ export function makeMonster(type, style = {}) {
     axe.rotation.z = 0.2;
     body.add(legL, legR, torso, belt, shoulder, head, armL, armR, axe);
     height = 2.2;
-    parts = { body: torso, head };
+    parts = { body: torso, head, armL, armR, legL, legR, weapon: axe };
   } else if (type === 'golem') {
     const c = style.magma ? 0x8a6a5a : style.crystal ? 0x9aa8c0 : 0x8a93a6;
     const mk = (r, col) => {
@@ -371,7 +371,7 @@ export function makeMonster(type, style = {}) {
     const skirt = box(0.7, 0.5, 0.5, 0xb8a87a); skirt.position.y = 0.32;
     body.add(b, headm, mask, armL, armR, khopesh, skirt);
     height = 2.2;
-    parts = { body: b, head: headm };
+    parts = { body: b, head: headm, armL, armR };
   } else if (type === 'guardian') {
     const stone = 0xc9b07a;
     const legL = box(0.24, 0.8, 0.26, stone); legL.position.set(-0.2, 0.4, 0);
@@ -395,7 +395,7 @@ export function makeMonster(type, style = {}) {
     staff.add(pole, gem); staff.position.set(0.66, 0.4, 0.1);
     body.add(legL, legR, torso, chest, head, armL, armR, staff);
     height = 2.4;
-    parts = { body: torso, head };
+    parts = { body: torso, head, armL, armR, legL, legR, weapon: staff };
   } else if (type === 'hound') {
     const c = style.ice ? 0xbfe0f0 : 0x7a4a3a;
     const torso = box(0.55, 0.55, 1.25, c); torso.position.y = 0.85;
@@ -451,7 +451,7 @@ export function makeMonster(type, style = {}) {
     kat.position.set(0.55, 1.0, 0.12); kat.rotation.z = 0.5;
     body.add(skirt, torso, sash, shoulder, head, armL, armR, kat);
     height = 2.3;
-    parts = { body: torso, head };
+    parts = { body: torso, head, armL, armR, weapon: kat };
   } else if (type === 'iceKnight') {
     const plate = style.elite ? 0xdfeaf5 : 0xa8c4dc;
     const legL = box(0.24, 0.7, 0.26, 0x7a94ac); legL.position.set(-0.2, 0.35, 0);
@@ -476,7 +476,7 @@ export function makeMonster(type, style = {}) {
     sword.position.set(0.62, 1.0, 0.12); sword.rotation.z = 0.35;
     body.add(legL, legR, torso, chest, paL, paR, head, cape, armL, armR, shield, sword);
     height = 2.4;
-    parts = { body: torso, head };
+    parts = { body: torso, head, armL, armR, legL, legR, weapon: sword };
   } else if (type === 'bossSamurai') {
     const robe = 0x5a1f33;
     const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 1.0, 8), mat(robe));

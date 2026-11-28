@@ -1,12 +1,13 @@
 /* 게임 코어: 3D 판타지 액션 RPG — 이동·전투·스킬·구역·보스·저장 */
 import * as THREE from '../vendor/three.module.min.js';
 import {
-  WEAPONS, MATERIALS, SKILLS, ZONES, ZONE_BY_ID, QUESTS, SHOP, SHOP_MATS,
+  WEAPONS, MATERIALS, SKILLS, ZONES, ZONE_BY_ID, QUESTS, SHOP, SHOP_MATS, GATES,
   XP_TABLE, MAX_ENHANCE, enhanceCost, weaponAtk, STATS
 } from './data.js';
 import { makeHero, setHeroWeapon, makeMonster, makeNpc, box, sph } from './actors.js';
 import { buildZone, makeClouds, updateClouds, updateAmbient } from './world.js';
 import { FX } from './fx.js';
+import { Nameplates } from './plates.js';
 import { audio } from './audio.js';
 
 const SAVE_KEY = 'urg.save.v2';
@@ -37,6 +38,12 @@ export class Game {
     this.cd = { attack: 0, dash: 0, skills: [0, 0, 0], potion: 0 };
     this.combo = 0;
     this.attackAnim = 0;
+    this.attackDur = 0.34;
+    this.attackStage = 0;
+    this.walkPhase = 0;
+    this.hurtT = 0;
+    this.heroDown = 0;
+    this.portalLock = 0;
     this.dashT = 0;
     this.invuln = 0;
     this.buffs = { def: 0, defT: 0 };
@@ -108,6 +115,7 @@ export class Game {
     this.clouds = makeClouds();
     this.scene.add(this.clouds);
     this.fx = new FX(this.scene, this.camera, this.layer);
+    this.plates = new Nameplates(document.getElementById('plateLayer'), this.camera);
     this.hero = makeHero(this.weaponDef);
     this.hero.position.set(0, 0, 4);
     this.scene.add(this.hero);
@@ -431,11 +439,13 @@ export class Game {
   }
 
   /* ── 사냥터 이동 ─────────────────────────── */
-  enterZone(zoneId, instant = false) {
+  enterZone(zoneId, instant = false, from = null) {
     const z = ZONE_BY_ID[zoneId] || ZONES[0];
+    if (this.zoneChanging) return;          // 페이드 중 재진입 방지
     const prevZone = this.state.zone;
-    this.state.zone = zoneId;
     const doIt = () => {
+      this.state.zone = zoneId;
+      this.zoneChanging = false;
       // 정리
       if (this.zoneGroup) {
         this.scene.remove(this.zoneGroup);
@@ -453,6 +463,7 @@ export class Game {
         m.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       });
       this.monsters = [];
+      this.plates.clear();
       if (this.boss) { this.scene.remove(this.boss.mesh); this.boss = null; }
       this.telegraphs.forEach((t) => { this.scene.remove(t.mesh); if (t.mesh.geometry) t.mesh.geometry.dispose(); });
       this.telegraphs = [];
@@ -490,17 +501,31 @@ export class Game {
       this.spawnMonsters(z);
       this.spawnBoss(z);
 
-      // 사냥터별 입구 지점: 카메라가 포탈 안쪽을 비추지 않도록 안쪽에서 바라보게
+      // 사냥터별 입구 지점: 걸어 들어온 문이 있으면 그 안쪽에서 시작한다
       const spawns = {
-        village: [0, 10], forest: [0, 22], cave: [0, 22], desert: [0, 22],
-        spring: [0, 22], dojo: [0, 22], winter: [0, 30]
+        village: [3.4, 12], forest: [0, 26], cave: [0, 22], desert: [0, 22],
+        spring: [0, 22], dojo: [0, 26], winter: [0, 26]
       };
       const sp = spawns[zoneId] || [0, 10];
-      this.hero.position.set(sp[0], 0, sp[1]);
-      this.heroYaw = Math.PI;              // 안쪽(-z)을 바라본다
-      this.hero.rotation.y = this.heroYaw;
-      this.cameraYaw = 0;                  // 카메라가 캐릭터 뒤(+z)에서 본다
+      let sx = sp[0], sz = sp[1];
+      let camYaw = 0;
+      if (from) {
+        const gate = (built.portals || []).find((pt) => pt.to === from);
+        if (gate) {
+          const len = Math.hypot(gate.x, gate.z) || 1;
+          const inx = -gate.x / len, inz = -gate.z / len;
+          sx = gate.x + inx * 7.5;
+          sz = gate.z + inz * 7.5;
+          camYaw = Math.atan2(-inx, -inz);
+        }
+      }
+      this.hero.position.set(sx, 0, sz);
+      this.heroYaw = camYaw + Math.PI;      // 카메라 정면(안쪽)을 바라본다
+      this.hero.rotation.set(0, this.heroYaw, 0);
+      this.heroDown = 0;
+      this.cameraYaw = camYaw;
       this.cameraPitch = 0.42;
+      this.portalLock = 1.8;                // 문에 바로 다시 빨려들지 않도록
       this.state.hp = clamp(this.state.hp, 1, this.maxHp);
       audio.setZone(zoneId);
       this.sendPresence();
@@ -510,7 +535,8 @@ export class Game {
       this.ui.closeAll();
       this.save();
     };
-    if (instant) return doIt();
+    if (instant) { this.zoneChanging = false; return doIt(); }
+    this.zoneChanging = true;
     this.ui.fade(true);
     setTimeout(() => { doIt(); this.ui.fade(false); }, 330);
   }
@@ -519,28 +545,28 @@ export class Game {
     this.npcs = [];
     if (zoneId !== 'village') return;
     const luna = makeNpc('luna');
-    luna.position.set(3.2, 0, -2.2);
+    luna.position.set(3.0, 0, -3.0);
     luna.rotation.y = Math.PI;
     this.zoneGroup.add(luna);
     this.npcs.push({ kind: 'luna', mesh: luna, r: 2.6, label: '길잡이 이슬' });
 
     const popo = makeNpc('popo');
-    popo.position.set(-8.2, 0, 5.0);
+    popo.position.set(-8.6, 0, 6.2);
     popo.rotation.y = -0.7;
     this.zoneGroup.add(popo);
-    this.npcs.push({ kind: 'popo', mesh: popo, r: 3.0, label: '대장장이 포포' });
+    this.npcs.push({ kind: 'popo', mesh: popo, r: 2.8, label: '대장장이 포포' });
 
     const merchant = makeNpc('merchant');
-    merchant.position.set(8.2, 0, 3.4);
+    merchant.position.set(8.4, 0, 2.4);
     merchant.rotation.y = Math.PI;
     this.zoneGroup.add(merchant);
-    this.npcs.push({ kind: 'shop', mesh: merchant, r: 2.8, label: '상인 코코' });
+    this.npcs.push({ kind: 'shop', mesh: merchant, r: 2.6, label: '상인 코코' });
 
     const broker = makeNpc('broker');
-    broker.position.set(24, 0, -2.4);
+    broker.position.set(11.6, 0, -5.6);
     broker.rotation.y = Math.PI;
     this.zoneGroup.add(broker);
-    this.npcs.push({ kind: 'market', mesh: broker, r: 3.0, label: '거래소 지기 미로' });
+    this.npcs.push({ kind: 'market', mesh: broker, r: 2.8, label: '거래소 지기 미로' });
 
     // 반짝이는 안내 표시
     this.npcs.forEach((n) => {
@@ -558,12 +584,14 @@ export class Game {
     const radius = this.zoneRadius || 68;
     // 몬스터 무리(야영지) 5곳을 잡고 그 주변에 배치한다
     const camps = [];
+    const gatesNow = this.zonePortals || [];
     let guard = 0;
     while (camps.length < 5 && guard++ < 60) {
       const a = Math.random() * Math.PI * 2;
-      const r = rand(22, radius - 14);
+      const r = rand(24, radius - 12);
       const x = Math.cos(a) * r, zz = Math.sin(a) * r;
-      if (Math.hypot(x, zz - 22) < 16) continue;
+      if (Math.hypot(x, zz - 24) < 16) continue;                 // 입구 앞은 비워 둔다
+      if (gatesNow.some((g) => Math.hypot(g.x - x, g.z - zz) < 20)) continue;  // 문·길 위에는 무리 금지
       if (camps.some((c) => Math.hypot(c.x - x, c.z - zz) < 18)) continue;
       camps.push({ x, z: zz });
     }
@@ -578,7 +606,6 @@ export class Game {
       }
     }
   }
-
   addMonster(def, zone, atX, atZ) {
     const style = {
       scale: def.scale || 1,
@@ -645,6 +672,7 @@ export class Game {
     this.updateTelegraphs(dt);
     this.updateFields(dt);
     this.updateCamera(dt);
+    this.plates.update(this.monsters, this.boss, this.hero, this.state.name, this.state.level);
     this.updateAmbientWorld(dt);
     this.fx.update(dtRaw);
     this.updateCooldowns(dtRaw);
@@ -667,6 +695,8 @@ export class Game {
     if (this.buffs.defT > 0) this.buffs.defT -= dt;
     this.shake = Math.max(0, this.shake - dt * 3);
     if (this.promptLock > 0) this.promptLock -= dt;
+    if (this.portalLock > 0) this.portalLock -= dt;
+    if (this.hurtT > 0) this.hurtT -= dt;
     if (this.boss && this.boss.slowT > 0) this.boss.slowT -= dt;
 
     // 자연 회복: 체력은 천천히, 마나는 전투 중에도 조금씩
@@ -731,14 +761,15 @@ export class Game {
     if (mag > 0.08 || this.dashT > 0) {
       const v = moveDir.clone().normalize().multiplyScalar(speed * dt);
       p.add(v);
-      if (this.dashT <= 0) {
-        const target = Math.atan2(moveDir.x, moveDir.z);
-        this.heroYaw = this.lerpAngle(this.heroYaw, target, Math.min(1, dt * 14));
-      }
       this.walking = Math.min(1, (this.walking || 0) + dt * 8);
     } else {
       this.walking = Math.max(0, (this.walking || 0) - dt * 8);
     }
+
+    /* 쉬프트락: 캐릭터 정면은 항상 카메라가 보는 방향으로 고정.
+       이동은 카메라 기준 전후·좌우(스트레이프), 공격도 정면으로 나간다. */
+    const lockYaw = this.cameraYaw + Math.PI;
+    if (this.shiftLock !== false) this.heroYaw = this.lerpAngle(this.heroYaw, lockYaw, Math.min(1, dt * 16));
 
     // 경계·장애물
     const rr = Math.hypot(p.x, p.z);
@@ -777,36 +808,126 @@ export class Game {
     hero.position.y = 0;
     hero.rotation.y = this.heroYaw;
 
-    // 애니메이션
-    const parts = hero.userData.parts;
-    const w = this.walking || 0;
-    const t = this.time;
-    const swing = Math.sin(t * 10) * 0.62 * w;
-    parts.legL.rotation.x = swing;
-    parts.legR.rotation.x = -swing;
-    parts.armL.rotation.x = -swing * 0.75;
-    parts.cape.rotation.x = 0.12 + Math.sin(t * 2.6 + 0.5) * 0.05 + w * 0.3;
-    parts.body.position.y = Math.abs(Math.sin(t * 10)) * 0.045 * w + Math.sin(t * 1.8) * 0.01;
-    parts.head.rotation.y = Math.sin(t * 0.6) * 0.05;
-    parts.torso.rotation.y = 0;
-
-    // 공격 모션
-    if (this.attackAnim > 0) {
-      const k = 1 - this.attackAnim / 0.34;
-      const e = Math.sin(Math.min(1, k * 1.15) * Math.PI);
-      parts.armR.rotation.x = -2.7 + e * 3.0;
-      parts.armR.rotation.z = -0.18 - e * 0.35;
-      parts.torso.rotation.y = -e * 0.45;
-      parts.armL.rotation.x = -e * 0.6;
-    } else {
-      parts.armR.rotation.x = lerp(parts.armR.rotation.x, -0.15 - swing * 0.25, Math.min(1, dt * 12));
-      parts.armR.rotation.z = lerp(parts.armR.rotation.z, 0, Math.min(1, dt * 12));
-    }
-    if (this.dashT > 0) parts.body.rotation.x = -0.35;
+    this.animateHero(dt);
 
     // 먼지/꽃잎 발자국
+    const w = this.walking || 0;
     if (w > 0.6 && Math.random() < dt * 8) {
       this.fx.petalBurst(new THREE.Vector3(p.x, 0.1, p.z), 0xffe9f0, 2);
+    }
+  }
+
+  /* ── 전사 모션: 대기 · 걷기 · 3단 콤보 · 대시 · 피격 · 쓰러짐 ── */
+  animateHero(dt) {
+    const parts = this.hero.userData.parts;
+    const w = this.walking || 0;
+    const t = this.time;
+    const run = w * w;
+
+    // 걷기 위상: 걸음이 빨라질수록 빨라지고, 쉴 때는 천천히 흔들린다
+    this.walkPhase += dt * (4.6 + w * 5.6);
+    const ph = this.walkPhase;
+    const step = Math.sin(ph);
+    const step2 = Math.sin(ph * 2);
+    const breathe = Math.sin(t * 1.6) * 0.012;
+
+    // 기본 자세로 부드럽게 복귀
+    const ease = Math.min(1, dt * 12);
+    const to = (obj, prop, target) => { obj[prop] = lerp(obj[prop], target, ease); };
+
+    // 다리
+    to(parts.legL.rotation, 'x', step * 0.72 * w + run * 0.08);
+    to(parts.legR.rotation, 'x', -step * 0.72 * w - run * 0.08);
+    to(parts.legL.rotation, 'z', 0.03 + step2 * 0.03 * w);
+    to(parts.legR.rotation, 'z', -0.03 - step2 * 0.03 * w);
+
+    // 팔: 왼팔은 크게, 검을 쥔 오른팔은 무게감 있게
+    to(parts.armL.rotation, 'x', -step * 0.62 * w - 0.06 + Math.sin(t * 1.6 + 0.8) * 0.025);
+    to(parts.armL.rotation, 'z', 0.08 + w * 0.05);
+    to(parts.armR.rotation, 'x', step * 0.2 * w - 0.16);
+    to(parts.armR.rotation, 'z', 0.05 + Math.sin(t * 1.4) * 0.02);
+
+    // 몸통·어깨 비틀기, 머리 반대 흔들림
+    to(parts.torso.rotation, 'y', -step * 0.13 * w);
+    to(parts.torso.rotation, 'z', step * 0.05 * w);
+    to(parts.torso.rotation, 'x', 0);
+    to(parts.body.rotation, 'y', step * 0.05 * w);
+    to(parts.body.rotation, 'x', 0);
+    to(parts.body.rotation, 'z', 0);
+    to(parts.head.rotation, 'y', -step * 0.05 * w + Math.sin(t * 0.55) * 0.07 * (1 - w));
+    to(parts.head.rotation, 'x', -w * 0.05);
+    parts.body.position.y = Math.abs(Math.cos(ph)) * 0.055 * w + breathe;
+
+    // 망토: 바람 + 걸음에 따라 펄럭
+    parts.cape.rotation.x = 0.12 + w * 0.32 + Math.sin(t * 2.6 + 0.5) * 0.05;
+    parts.cape.rotation.z = Math.sin(t * 1.9 + 0.3) * 0.05 + step * 0.04 * w;
+
+    // 공격 모션 (3단 콤보: 횡베기 → 대각베기 → 내려베기)
+    if (this.attackAnim > 0) {
+      const k = Math.min(1, 1 - this.attackAnim / this.attackDur);
+      const e = Math.sin(k * Math.PI);
+      const wind = Math.sin(Math.min(1, k * 2.6) * Math.PI * 0.5);
+      const idx = this.attackStage || 0;
+      const aR = parts.armR.rotation, tR = parts.torso.rotation;
+      if (idx === 0) {
+        aR.x = -0.5 - e * 1.15;
+        aR.z = -0.55 + e * 1.5;
+        tR.y = -0.22 + e * 0.66;
+        tR.z = -0.06 + e * 0.12;
+        parts.armL.rotation.x = -0.15 - e * 0.5;
+        parts.legL.rotation.x = 0.18 * e;
+        parts.legR.rotation.x = -0.22 * e;
+      } else if (idx === 1) {
+        aR.x = -1.55 + e * 1.5;
+        aR.z = 0.6 - e * 1.15;
+        tR.y = 0.24 - e * 0.55;
+        tR.z = 0.08 - e * 0.12;
+        parts.armL.rotation.x = -0.5 - e * 0.35;
+        parts.legL.rotation.x = -0.2 * e;
+        parts.legR.rotation.x = 0.24 * e;
+      } else {
+        aR.x = -3.05 * wind + Math.pow(e, 1.6) * 3.25;
+        aR.z = -0.1;
+        tR.x = -0.2 * wind + e * 0.36;
+        tR.y = -e * 0.12;
+        tR.z = 0;
+        parts.armL.rotation.x = -0.9 * wind + e * 0.55;
+        parts.body.rotation.x = -0.06 + e * 0.22;
+        parts.legL.rotation.x = 0.3 * e;
+        parts.legR.rotation.x = -0.34 * e;
+      }
+    }
+
+    // 대시: 앞으로 숙이며 팔을 뒤로
+    if (this.dashT > 0) {
+      const d = Math.min(1, this.dashT / 0.28);
+      parts.body.rotation.x = -0.42 * d;
+      parts.armL.rotation.x = 1.1 * d;
+      parts.armR.rotation.x = 0.9 * d;
+      parts.legL.rotation.x = 0.6 * d;
+      parts.legR.rotation.x = -0.5 * d;
+      parts.cape.rotation.x = 0.12 + d * 0.7;
+    }
+
+    // 피격: 짧은 움츠림
+    if (this.hurtT > 0) {
+      const h = this.hurtT / 0.3;
+      parts.body.rotation.z = Math.sin(this.hurtT * 42) * 0.1 * h;
+      parts.torso.rotation.x = 0.18 * h;
+      parts.head.rotation.x = 0.22 * h;
+    }
+
+    // 쓰러짐: 옆으로 넘어가며 주저앉음
+    if (this.heroDown > 0) {
+      this.heroDown = Math.max(0, this.heroDown - dt);
+      const fall = 1 - this.heroDown / 0.7;
+      this.hero.rotation.z = Math.min(1.45, fall * 2.2);
+      parts.body.position.y = -Math.min(0.75, fall * 1.1);
+      parts.legL.rotation.x = 0.5 * fall;
+      parts.legR.rotation.x = -0.35 * fall;
+    } else if (this.hero.rotation.z !== 0) {
+      this.hero.rotation.z = lerp(this.hero.rotation.z, 0, Math.min(1, dt * 8));
+      parts.body.position.y = lerp(parts.body.position.y, 0, Math.min(1, dt * 8));
     }
   }
 
@@ -823,8 +944,9 @@ export class Game {
       const mesh = m.mesh;
       if (m.dead) {
         m.deadT += dt;
-        mesh.position.y = lerp(mesh.position.y, -0.2, Math.min(1, dt * 4));
-        mesh.scale.multiplyScalar(1 - dt * 2.2);
+        mesh.rotation.z = lerp(mesh.rotation.z, 1.5, Math.min(1, dt * 7));
+        mesh.position.y = lerp(mesh.position.y, -0.15, Math.min(1, dt * 5));
+        mesh.scale.multiplyScalar(1 - dt * 1.6);
         if (m.deadT > 0.9) {
           this.zoneGroup.remove(mesh);
           m.dead = true;
@@ -835,6 +957,7 @@ export class Game {
             const a = Math.random() * Math.PI * 2, r = rand(2, 9);
             mesh.position.set(m.anchor.x + Math.cos(a) * r, 0, m.anchor.z + Math.sin(a) * r);
             mesh.scale.setScalar(m.def.scale || 1);
+            mesh.rotation.z = 0;
             m.hp = m.maxHp;
             m.dead = false;
             m.deadT = 0;
@@ -904,6 +1027,27 @@ export class Game {
       // 걷기 흔들
       if (parts.body) {
         parts.body.rotation.z = Math.sin(m.bob * 1.6) * 0.06;
+      }
+      // 다리·팔 스윙 (걷기/추격) · 공격 휘두름
+      const chase = m.state === 'chase';
+      m.walkPh = (m.walkPh || 0) + dt * (chase ? (m.def.speed || 2) * 2.6 : 1.6);
+      const sw = Math.sin(m.walkPh) * (chase ? 0.46 : 0.12);
+      if (parts.legL) parts.legL.rotation.x = sw;
+      if (parts.legR) parts.legR.rotation.x = -sw;
+      if (parts.armL) parts.armL.rotation.x = -sw * 0.8;
+      if (m.attackAnim > 0) {
+        if (parts.armR) {
+          const sweep = Math.sin((1 - m.attackAnim / 0.4) * Math.PI);
+          parts.armR.rotation.x = -1.6 + sweep * 2.2;
+          parts.armR.rotation.z = 0.1 + sweep * 0.5;
+        }
+        if (parts.head) parts.head.rotation.x = 0.12;
+      } else {
+        if (parts.armR) {
+          parts.armR.rotation.x = sw * 0.5 + 0.05;
+          parts.armR.rotation.z = 0.04;
+        }
+        if (parts.head) parts.head.rotation.x = lerp(parts.head.rotation.x, 0, Math.min(1, dt * 8));
       }
       if (parts.wingL) {
         parts.wingL.rotation.z = Math.sin(this.time * 14) * 0.5;
@@ -1161,21 +1305,23 @@ export class Game {
     if (!this.canAct() || this.cd.attack > 0 || this.dashT > 0) return;
     const s = this.state;
     this.cd.attack = 0.44;
-    this.attackAnim = 0.34;
+    this.attackDur = 0.34;
+    this.attackAnim = this.attackDur;
     this.combo = (this.combo + 1) % 3;
+    this.attackStage = this.combo;   // 0 횡베기 · 1 대각베기 · 2 내려베기
     audio.sfx('swing');
 
-    // 자동 조준: 가까운 몬스터 쪽으로
-    const target = this.nearestMonster(6.2);
-    if (target) {
-      const dx = target.mesh.position.x - this.hero.position.x;
-      const dz = target.mesh.position.z - this.hero.position.z;
-      this.heroYaw = Math.atan2(dx, dz);
-    }
+    // 쉬프트락: 공격은 항상 카메라가 보는 정면으로
     const yaw = this.heroYaw;
     const range = 2.5 + (this.weaponDef.len || 1.4) * 0.9;
     this.fx.slash(this.hero.position.clone().add(new THREE.Vector3(0, 0.2, 0)), yaw, 0xfff3d6, range + 0.6, 110, 0.24);
-    this.hitArc(yaw, range + 0.6, 115, this.atk * (this.combo === 2 ? 1.25 : 1), { });
+    // 검 궤적 트레일 (콤보마다 방향을 달리)
+    if (this.combo === 1) {
+      this.fx.slash(this.hero.position.clone().add(new THREE.Vector3(0, 0.7, 0)), yaw + 0.5, 0xffffff, range * 0.9, 80, 0.18);
+    } else if (this.combo === 2) {
+      this.fx.slash(this.hero.position.clone().add(new THREE.Vector3(0, 0.4, 0)), yaw, 0xffe9b8, range + 0.9, 130, 0.26);
+    }
+    this.hitArc(yaw, range + 0.6, this.combo === 2 ? 130 : 115, this.atk * (this.combo === 2 ? 1.3 : 1), { });
   }
 
   hitArc(yaw, radius, arcDeg, power, opts = {}) {
@@ -1327,6 +1473,17 @@ export class Game {
     }
   }
 
+  /* ── 이름 변경 ─────────────────────────── */
+  renamePlayer(raw) {
+    const name = String(raw || '').replace(/[<>]/g, '').trim().slice(0, 10);
+    if (name.length < 1) return { ok: false, msg: '이름을 한 글자 이상 입력해 주세요' };
+    this.state.name = name;
+    this.save();
+    this.ui.updateHUD();
+    this.sendPresence();
+    return { ok: true };
+  }
+
   healPlayer(amount) {
     const before = this.state.hp;
     this.state.hp = Math.min(this.maxHp, this.state.hp + amount);
@@ -1346,6 +1503,7 @@ export class Game {
     dmg = Math.max(1, Math.round(dmg));
     this.state.hp = Math.max(0, this.state.hp - dmg);
     this.invuln = 0.35;
+    this.hurtT = 0.3;
     this.shake = Math.max(this.shake, 0.5);
     this.fx.damage(this.hero.position.clone().setY(2.2), dmg, 'player');
     this.fx.hitFlash(this.hero, 0xff8f8f, 0.16);
@@ -1357,8 +1515,9 @@ export class Game {
   onDeath() {
     this.state.hp = Math.round(this.maxHp * 0.5);
     this.state.mp = Math.round(this.maxMp * 0.5);
+    this.heroDown = 0.7;
     this.ui.toast('잠깐 쓰러졌지만… 마을 샘물이 일으켜 줬어요 💧', 'warn', 3200);
-    setTimeout(() => this.enterZone('village'), 500);
+    setTimeout(() => this.enterZone('village'), 700);
     this.save();
   }
 
@@ -1394,14 +1553,11 @@ export class Game {
     if (this.state.mp < sk.mana) { this.ui.toast('마나가 부족해요 💧', 'warn', 1200); audio.sfx('fail'); return; }
     this.state.mp -= sk.mana;
     this.cd.skills[slot] = sk.cd;
-    this.attackAnim = 0.34;
+    this.attackAnim = this.attackDur = 0.4;
+    this.attackStage = 2;
     audio.sfx('skill');
 
-    const target = this.nearestMonster(9);
-    if (target) {
-      this.heroYaw = Math.atan2(target.mesh.position.x - this.hero.position.x, target.mesh.position.z - this.hero.position.z);
-    }
-    const yaw = this.heroYaw;
+    const yaw = this.heroYaw;   // 스킬도 카메라 정면으로
     const p = this.hero.position.clone();
 
     switch (sk.type) {
@@ -1682,7 +1838,7 @@ export class Game {
 
   /* ── 상호작용 ─────────────────────────── */
   updateProximity() {
-    if (this.paused) return;
+    if (this.paused || this.zoneChanging) return;
     const p = this.hero.position;
     let near = null;
     if (this.state.zone === 'village') {
@@ -1702,10 +1858,10 @@ export class Game {
     if (!near && this.zonePortals) {
       for (const pt of this.zonePortals) {
         const d = Math.hypot(pt.x - p.x, pt.z - p.z);
-        if (d < 3.2) {
-          const z = ZONE_BY_ID[pt.to];
-          near = { type: 'portal', label: `${z.name}으로 이동`, action: () => this.enterZone(pt.to) };
-          break;
+        if (d < 4.8 && this.portalLock <= 0) {
+          // 문을 직접 걸어 들어가면 다음 구역으로 이어진다
+          this.enterZone(pt.to, false, this.state.zone);
+          return;
         }
       }
     }
@@ -1742,7 +1898,8 @@ export class Game {
   travel(zoneId) {
     if (zoneId === this.state.zone) { this.ui.closeAll(); return; }
     if (!ZONE_BY_ID[zoneId]) return;
-    this.enterZone(zoneId);
+    this.ui.closeAll();
+    this.enterZone(zoneId, false, this.state.zone);
   }
 
   /* ── 카메라 ───────────────────────────── */
@@ -1809,11 +1966,16 @@ export class Game {
   }
 
   bindWindow() {
-    window.addEventListener('resize', () => {
+    this.resize = () => {
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
-    });
+    };
+    window.addEventListener('resize', this.resize);
+    window.addEventListener('orientationchange', () => setTimeout(this.resize, 180));
+    document.addEventListener('fullscreenchange', () => setTimeout(this.resize, 120));
+    document.addEventListener('webkitfullscreenchange', () => setTimeout(this.resize, 120));
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.save();
     });
@@ -1882,6 +2044,9 @@ export class Game {
       setCamera: (yaw, pitch) => { g.cameraYaw = yaw; g.cameraPitch = pitch; },
       inCombat: () => g.inCombat,
       fps: () => g.fps || 0,
+      shiftLock: (on) => { g.shiftLock = on !== false; },
+      setHeroYaw: (y) => { g.heroYaw = y; g.hero.rotation.y = y; },
+      setWalking: (w) => { g.walking = w; },
       drawCalls: () => g.renderer.info.render.calls
     };
   }
