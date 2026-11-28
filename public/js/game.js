@@ -165,11 +165,13 @@ export class Game {
         if (msg.bought) {
           this.ui.toast(`「${msg.bought.label}」이(가) 팔렸어요! 🪙 ${msg.bought.price.toLocaleString()}`, 'good', 3200);
           audio.sfx('coin');
+          this.refreshMarket();
         }
       } else if (msg.type === 'trade') {
         if (msg.buyerKey === this.playerKey()) {
           this.ui.toast(`「${msg.listing.label}」을(를) 구매했어요`, 'good', 2600);
         }
+        if (msg.buyerKey === this.playerKey() || msg.sellerKey === this.playerKey()) this.refreshMarket();
       }
     };
     ws.onclose = () => {
