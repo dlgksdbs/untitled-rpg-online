@@ -7,9 +7,10 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { box, sph, cone, cyl, mat } from './actors.js';
 import { ZONE_BY_ID, GATES, FACILITIES } from './data.js';
-import { tmat, tex, flatMat, signMat, signTexture, skyDome, glowSprite, flow } from './textures.js';
+import { tmat, tex, flatMat, signMat, signTexture, skyDome, glowSprite, flow, cloudTexture, portalTexture } from './textures.js';
 
 const R = (a, b) => a + Math.random() * (b - a);
+const shade = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex();
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 let DOT_TEX = null;
 let GATE_CLEAR = [];
@@ -126,7 +127,10 @@ function tree(x, z, s = 1, leaf = 0x5f9a4a, pine = false) {
     const blobs = [
       [0, 3.15, 0, 1.55, tint.getHex()],
       [0.85, 2.6, 0.3, 1.0, dark],
-      [-0.1, 3.9, -0.15, 0.9, tint.clone().multiplyScalar(0.94).getHex()]
+      [-0.1, 3.9, -0.15, 0.9, tint.clone().multiplyScalar(0.94).getHex()],
+      [-0.75, 2.75, -0.45, 0.92, dark],
+      [0.35, 3.75, 0.5, 0.78, tint.clone().multiplyScalar(1.05).getHex()],
+      [0, 2.45, 0.55, 0.62, shade(tint, 0.86)]
     ];
     for (const [bx, by, bz, br, bc] of blobs) {
       const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(br * s, 1),
@@ -546,9 +550,11 @@ function portal(x, z, color, label, rot = 0, kind = 'gate') {
     tmat('rune', { color: 0xffffff, emissive: color, emissiveIntensity: 1.4 }));
   ring2.position.y = 2.7;
   // 소용돌이
-  const inner = new THREE.Mesh(new THREE.CircleGeometry(2.0, 32),
-    tmat('water', { rx: 2, ry: 2, type: 'phong', transparent: true, opacity: 0.5, color,
-      emissive: color, emissiveIntensity: 0.5, side: THREE.DoubleSide, depthWrite: false, shininess: 90 }));
+  const inner = new THREE.Mesh(new THREE.CircleGeometry(2.02, 40),
+    new THREE.MeshBasicMaterial({
+      map: portalTexture(color), transparent: true, opacity: 0.92,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
+    }));
   inner.position.y = 2.7;
   const core = glowSprite(color, 4.6, 0.5);
   core.position.y = 2.7;
@@ -612,14 +618,23 @@ function campfire(x, z) {
   return g;
 }
 
+const CLOUD_MAT = { mat: null };
 function cloud(x, y, z, s) {
   const g = new THREE.Group();
-  for (let i = 0; i < 3; i++) {
-    const p = new THREE.Mesh(new THREE.IcosahedronGeometry(R(2.6, 4.2) * s, 1),
-      flatMat(0xffffff, { transparent: true, opacity: 0.88, depthWrite: false, flatShading: true }));
-    p.position.set(R(-2.6, 2.6) * s, R(-0.2, 0.5) * s, R(-1.0, 1.0) * s);
-    p.scale.y = 0.5;
-    g.add(p);
+  if (!CLOUD_MAT.mat) {
+    CLOUD_MAT.mat = new THREE.SpriteMaterial({
+      map: cloudTexture(), transparent: true, opacity: 0.92, depthWrite: false, fog: false
+    });
+  }
+  // 덩어리 3~4장을 겹쳐 두께감 있는 구름으로
+  const n = 3 + Math.floor(R(0, 2));
+  for (let i = 0; i < n; i++) {
+    const sp = new THREE.Sprite(CLOUD_MAT.mat);
+    const w = (34 + R(0, 40)) * s * 0.16;
+    sp.scale.set(w, w * R(0.34, 0.5), 1);
+    sp.position.set(R(-1.9, 1.9) * s * 0.6, R(-0.3, 0.4) * s * 0.5, R(-0.8, 0.8) * s * 0.4);
+    sp.material = i === 0 ? CLOUD_MAT.mat : CLOUD_MAT.mat;
+    g.add(sp);
   }
   g.position.set(x, y, z);
   g.userData.speed = R(0.3, 0.8);
@@ -2794,10 +2809,14 @@ function groundDetail(zoneId, radius, group) {
       path.rotation.y = -(a + Math.PI / 2);
       group.add(path);
     }
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 120; i++) {
       const a = R(0, Math.PI * 2), r = R(15, 52);
       if (Math.hypot(Math.cos(a) * r, Math.sin(a) * r) < 14) continue;
-      group.add(tuft(Math.cos(a) * r, Math.sin(a) * r, R(0.6, 1.0), 0x7fbe5a));
+      group.add(tuft(Math.cos(a) * r, Math.sin(a) * r, R(0.6, 1.1), 0x7fbe5a));
+    }
+    for (let i = 0; i < 24; i++) {
+      const a = R(0, Math.PI * 2), r = R(24, 50);
+      group.add(flowerPatch(Math.cos(a) * r, Math.sin(a) * r, pick([0xffb7cd, 0xfff0b8, 0xbfe9ff, 0xd8c2ff]), 6));
     }
     for (let i = 0; i < 16; i++) {
       const a = R(0, Math.PI * 2), r = R(14, 24);
@@ -2816,9 +2835,14 @@ function groundDetail(zoneId, radius, group) {
       patch.position.set(Math.cos(a) * r, 0.02, Math.sin(a) * r);
       group.add(patch);
     }
-    for (let i = 0; i < 70; i++) {
-      const a = R(0, Math.PI * 2), r = R(12, radius - 6);
-      group.add(tuft(Math.cos(a) * r, Math.sin(a) * r, R(0.7, 1.2), zoneId === 'maple' ? 0x94b060 : 0x7fbe5a));
+    for (let i = 0; i < 130; i++) {
+      const a = R(0, Math.PI * 2), r = R(9, radius - 6);
+      group.add(tuft(Math.cos(a) * r, Math.sin(a) * r, R(0.7, 1.3), zoneId === 'maple' ? 0x94b060 : 0x7fbe5a));
+    }
+    for (let i = 0; i < 26; i++) {
+      const a = R(0, Math.PI * 2), r = R(10, radius - 10);
+      group.add(flowerPatch(Math.cos(a) * r, Math.sin(a) * r,
+        pick(zoneId === 'maple' ? [0xffc2d8, 0xfff0b8, 0xf3bcce] : [0xfff0b8, 0xbfe9ff, 0xffb7cd]), 8));
     }
   } else if (zoneId === 'cave') {
     for (let i = 0; i < 40; i++) {
@@ -3015,8 +3039,15 @@ function perimeter(zoneId, radius, portals, group) {
 
 export function makeClouds() {
   const g = new THREE.Group();
-  for (let i = 0; i < 12; i++) {
-    const c = cloud(R(-200, 200), R(60, 100), R(-200, 200), R(3.4, 6.4));
+  // 하늘돔(반지름 248) 안쪽에 두어야 구름이 돔 뒤로 사라지지 않는다
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + R(-0.14, 0.14);
+    const r = R(120, 200);
+    const c = cloud(Math.cos(a) * r, R(44, 92), Math.sin(a) * r, R(4.2, 7.6));
+    g.add(c);
+  }
+  for (let i = 0; i < 5; i++) {
+    const c = cloud(R(-90, 90), R(38, 55), R(-120, 60), R(3.0, 4.6));
     g.add(c);
   }
   return g;
@@ -3025,7 +3056,7 @@ export function makeClouds() {
 export function updateClouds(clouds, dt) {
   clouds.children.forEach((c) => {
     c.position.x += c.userData.speed * dt;
-    if (c.position.x > 210) c.position.x = -210;
+    if (c.position.x > 205) c.position.x = -205;
   });
 }
 

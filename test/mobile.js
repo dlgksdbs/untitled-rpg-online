@@ -10,7 +10,7 @@ catch (e) { puppeteer = require('/workspace/.cache/uitest/node_modules/puppeteer
 
 const EXEC = process.env.CHROME_PATH ||
   '/workspace/.cache/puppeteer/chrome-headless-shell/linux-148.0.7778.97/chrome-headless-shell-linux64/chrome-headless-shell';
-const ARGS = ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--single-process', '--no-zygote',
+const ARGS = ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage',
   '--disable-gpu', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--font-render-hinting=none',
   '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--no-proxy-server'];
 const URL = process.env.URL || 'http://127.0.0.1:3100/';
@@ -306,20 +306,26 @@ async function launch(tries = 6) {
   await shot('11-return-luna.png');
 
   /* ── AI 모험가(가짜 플레이어) — 화면·명단 (사냥·거래 전체 흐름은 test/ai-mobile.js) ── */
-  await ev(() => window.__api.enter('goblin'));
-  await sleep(2400);
+  // AI는 시간이 지나면 레벨업하며 다른 구역으로 옮겨 다닌다.
+  // 지금 AI가 실제로 있는 구역으로 따라가서 확인한다 (고정 구역은 상태에 따라 비어 있을 수 있다).
+  const rosterUi0 = await ev(() => window.__api.aiRoster());
+  const aiZone = rosterUi0.find((a) => a.zone && a.zone !== 'luna')?.zone || 'goblin';
+  await ev((z) => window.__api.enter(z), aiZone);
+  await sleep(2600);
   const aiList0 = await ev(() => window.__api.aiAgents());
-  ok(aiList0.length >= 1, 'AI 모험가가 같은 구역에 스폰', aiList0.map((a) => a.name));
+  ok(aiList0.length >= 1, 'AI 모험가가 같은 구역에 스폰', { zone: aiZone, list: aiList0.map((a) => a.name) });
   const rosterUi = await ev(() => window.__api.aiRoster());
   ok(rosterUi.length === 8, 'AI 모험가 8명', rosterUi.length);
   ok(rosterUi.filter((a) => a.goal === 'strength').length >= 3 && rosterUi.some((a) => a.goal === 'gather'), 'AI 목적 두 갈래', rosterUi.map((a) => a.goal));
   ok(rosterUi.every((a) => a.goalName && a.zoneName && a.status && a.weapon), 'AI 목적/구역/상태/무기', rosterUi[0]);
+  // 이름표는 화면 안에 들어와야 그려진다 — AI 옆으로 가서 바라본 뒤 확인
+  await ev(() => { window.__api.goAi(0, 9); window.__api.lookAi(0); });
+  await sleep(900);
   const aiPlates = await ev(() => [...document.querySelectorAll('.plate.ai')].map((e) => e.textContent));
   ok(aiPlates.length >= 1 && aiPlates.some((t) => t.includes('🤖')), 'AI 머리 위 이름표', aiPlates);
   ok(aiPlates.some((t) => t.includes('강해지기') || t.includes('모으기')), 'AI 이름표에 목적·상태', aiPlates);
   ok(aiList0.some((a) => a.target), 'AI가 사냥감을 잡고 있음', aiList0);
-  await ev(() => window.__api.goAi(0, 9));
-  await ev(() => window.__api.lookAi(0));
+  await ev(() => { window.__api.goAi(0, 9); window.__api.lookAi(0); });
   await sleep(700);
   await shot('11b-ai-hunt.png');
   await ev(() => window.__api.refreshMarket());
@@ -338,18 +344,18 @@ async function launch(tries = 6) {
   await ev(() => { window.__api.state().name = '테스트한윤'; window.__api.save(); });
   await sleep(2400);
   const pre = await ev(() => window.__api.state());
-  const page2 = await browser.newPage();
-  await page2.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
-  await page2.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page2.waitForFunction('window.__ready === true', { timeout: 60000 });
-  await page2.click('#startBtn');
-  await sleep(1500);
-  const post = await page2.evaluate(() => window.__api.state());
+  // 두 번째 탭 대신 같은 탭을 새로고침 — 저장 유지 검증은 같고, 저사양 swiftshader에서
+  // WebGL 컨텍스트를 두 개 띄우다 브라우저가 죽는 문제를 피한다.
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForFunction('window.__ready === true', { timeout: 60000 });
+  await page.click('#startBtn');
+  await sleep(1600);
+  const post = await ev(() => window.__api.state());
   ok(post.gold === pre.gold, '새 페이지에서 골드 유지', [pre.gold, post.gold]);
   ok((post.qual.stone || 0) === (pre.qual.stone || 0), '새 페이지에서 품질 유지', [pre.qual.stone, post.qual.stone]);
   ok(post.dashUpgraded === true, '새 페이지에서 대시 업그레이드 유지');
   ok(post.questIndex === pre.questIndex, '새 페이지에서 퀘스트 진행 유지', [pre.questIndex, post.questIndex]);
-  await page2.close();
+  await ev(() => window.__game.ui.closeAll());
 
   /* ── 지도 패널 · 거래소 패널 ───────────── */
   await ev(() => window.__api.openPanel('map'));

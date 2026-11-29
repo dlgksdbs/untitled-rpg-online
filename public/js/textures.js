@@ -961,6 +961,106 @@ export function glowSprite(color = 0xffe4a8, size = 2, opacity = 0.8) {
   return s;
 }
 
+/* 문(포탈) 소용돌이 — 가운데가 밝고 바깥으로 말려 나가는 마법진 */
+export function portalTexture(color = 0x9fd8ff) {
+  const key = 'portal:' + color;
+  let t = TEX.get(key);
+  if (t) return t;
+  const S = 256;
+  const { c, g } = canvas2d(S, S);
+  const r = rng(9091);
+  const col = (a) => {
+    const cc = new THREE.Color(color);
+    return `rgba(${[cc.r, cc.g, cc.b].map((v) => Math.round(Math.min(1, v) * 255)).join(',')},${a})`;
+  };
+  g.clearRect(0, 0, S, S);
+  const cx = S / 2, cy = S / 2;
+  // 중심 광원
+  const core = g.createRadialGradient(cx, cy, 0, cx, cy, S * 0.5);
+  core.addColorStop(0, 'rgba(255,255,255,0.95)');
+  core.addColorStop(0.16, col(0.6));
+  core.addColorStop(0.55, col(0.18));
+  core.addColorStop(1, col(0));
+  g.fillStyle = core;
+  g.beginPath(); g.arc(cx, cy, S * 0.5, 0, Math.PI * 2); g.fill();
+  // 소용돌이 팔
+  for (let k = 0; k < 5; k++) {
+    g.beginPath();
+    for (let i = 0; i <= 90; i++) {
+      const a = (i / 90) * Math.PI * 2.2 + k * (Math.PI * 2 / 5);
+      const rr = 6 + (i / 90) * S * 0.46;
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.strokeStyle = col(0.3 + r() * 0.2);
+    g.lineWidth = 2 + r() * 3;
+    g.stroke();
+  }
+  // 룬 눈금
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2;
+    const rr = S * (0.34 + (i % 3) * 0.04);
+    const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+    g.save();
+    g.translate(x, y);
+    g.rotate(a);
+    g.strokeStyle = 'rgba(255,255,255,0.7)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(-4, 0); g.lineTo(0, -6); g.lineTo(4, 0);
+    g.moveTo(0, -6); g.lineTo(0, 6);
+    g.stroke();
+    g.restore();
+  }
+  t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  TEX.set(key, t);
+  return t;
+}
+
+/* 구름 — 부드러운 원형 덩어리를 여러 겹 쌓아 만든 텍스처 (스프라이트용) */
+export function cloudTexture() {
+  const key = 'cloudtex';
+  let t = TEX.get(key);
+  if (t) return t;
+  const W = 256, H = 128;
+  const { c, g } = canvas2d(W, H);
+  const r = rng(4242);
+  g.clearRect(0, 0, W, H);
+  for (let i = 0; i < 26; i++) {
+    const x = W * (0.12 + r() * 0.76);
+    const y = H * (0.42 + r() * 0.3);
+    const rad = 14 + r() * 34;
+    const grd = g.createRadialGradient(x, y, 0, x, y, rad);
+    grd.addColorStop(0, 'rgba(255,255,255,0.5)');
+    grd.addColorStop(0.55, 'rgba(252,254,255,0.24)');
+    grd.addColorStop(1, 'rgba(250,252,255,0)');
+    g.fillStyle = grd;
+    g.beginPath();
+    g.arc(x, y, rad, 0, Math.PI * 2);
+    g.fill();
+  }
+  // 아래쪽은 살짝 회색 그늘 (가장자리로 갈수록 다시 투명하게 — 스프라이트 테두리가 보이지 않도록)
+  const sh = g.createLinearGradient(0, H * 0.45, 0, H);
+  sh.addColorStop(0, 'rgba(196,212,228,0)');
+  sh.addColorStop(0.62, 'rgba(186,204,222,0.24)');
+  sh.addColorStop(1, 'rgba(186,204,222,0)');
+  g.fillStyle = sh;
+  g.fillRect(0, 0, W, H);
+  // 사방 테두리를 부드럽게 지운다
+  const mask = g.createRadialGradient(W / 2, H / 2, H * 0.28, W / 2, H / 2, W * 0.52);
+  mask.addColorStop(0, 'rgba(0,0,0,0)');
+  mask.addColorStop(1, 'rgba(0,0,0,1)');
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = mask;
+  g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'source-over';
+  t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  TEX.set(key, t);
+  return t;
+}
+
 /* 천천히 흐르는 텍스처 애니메이션 등록 (물·용암) */
 const FLOWERS = [];
 export function flow(material, dx = 0.02, dy = 0.01) {

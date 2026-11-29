@@ -422,6 +422,11 @@ export class Game {
     const fill = new THREE.DirectionalLight(0xbfe0ff, 0.55);
     fill.position.set(-14, 10, -10);
     this.scene.add(fill);
+    // 뒤쪽에서 비추는 차가운 빛 — 캐릭터·몬스터 윤곽이 배경과 분리돼 보이게
+    const rim = new THREE.DirectionalLight(0xa9c8ff, 0.52);
+    rim.position.set(-22, 12, -26);
+    this.rim = rim;
+    this.scene.add(rim);
   }
 
   applyMute() {
@@ -771,7 +776,12 @@ export class Game {
     const power = Math.max(3, a.weaponTotal || 12);
     const dmg = Math.max(1, Math.round(power * rand(0.8, 1.15)));
     const pos = m.mesh.position.clone().setY(1.1 * (m.def.scale || 1) + 0.4);
+    const yaw = a.yaw;
+    // AI 모험가의 칼끝 궤적 — 플레이어처럼 눈에 보이게
+    this.fx.slash(a.mesh.position.clone().add(new THREE.Vector3(0, 0.15, 0)), yaw, 0xdff0ff, 2.6, 95, 0.2);
+    this.fx.spark(pos, yaw, 0xdff0ff, 8, 0.8);
     this.fx.burst(pos, 0xd8ecff, 5, 2.6, 0.7, 7);
+    this.fx.hitFlash(m.mesh, 0x9fc4e8, 0.09);
     this.damageMonsterByAi(m, dmg);
   }
 
@@ -786,7 +796,7 @@ export class Game {
     const pos = m.mesh.position.clone();
     pos.y += (m.mesh.userData.height || 1.5) * 0.55;
     this.fx.popup(pos, dmg, 'ai');
-    this.fx.hitFlash(m.mesh, 0xdff0ff, 0.1);
+    this.fx.hitFlash(m.mesh, 0x9fc4e8, 0.1);
     if (m.hp <= 0) this.killMonsterByAi(m);
   }
 
@@ -797,6 +807,7 @@ export class Game {
     m.respawnT = rand(9, 15);
     this.aiKillCount++;
     this.fx.burst(m.mesh.position.clone().setY(0.8), 0xcfe6ff, 8, 3, 0.8, 8);
+    this.fx.soulRise(m.mesh.position.clone().setY(0.6), 0xcfe6ff);
   }
 
   /* AI 이동·공격 모션 — 플레이어보다 가벼운 관절 애니메이션 */
@@ -1262,6 +1273,10 @@ export class Game {
     if (w > 0.6 && Math.random() < dt * 8) {
       this.fx.petalBurst(new THREE.Vector3(p.x, 0.1, p.z), 0xffe9f0, 2);
     }
+    // 달릴 때 발밑 먼지
+    if (w > 0.82 && Math.random() < dt * 5) {
+      this.fx.dust(new THREE.Vector3(p.x, 0.05, p.z), 0xcfc6b0, 3, 0.5);
+    }
   }
 
   animateHero(dt) {
@@ -1393,6 +1408,8 @@ export class Game {
       p.weapon.localToWorld(tipV);
       p.weapon.localToWorld(baseV);
       this.fx.trail.push(baseV, tipV, 0.5 + 0.5 * e);
+      // 공격할 때 앞으로 반보 내딛는다 (무게감)
+      p.body.position.z = Math.max(p.body.position.z, 0.2 * e);
     }
 
     // ── 스킬 시전 자세 ──────────────────────────────
@@ -1563,6 +1580,22 @@ export class Game {
       if (m.hitT > 0) {
         const k = m.hitT / 0.18;
         mesh.position.x += Math.sin(m.hitT * 90) * 0.012 * k;
+      }
+      // 피격 넉백 — 밀려나고 곧 다시 다가온다
+      if (m.knockT > 0) {
+        m.knockT = Math.max(0, m.knockT - dt);
+        const kn = m.knockT / 0.26;
+        const kb = (m === this.boss ? 1.8 : 4.2) * kn * dt;
+        mesh.position.x += m.knockX * kb;
+        mesh.position.z += m.knockZ * kb;
+      }
+      // 숨쉬기 · 슬라임 흔들림
+      if (parts.body && m.flinch <= 0) {
+        parts.body.scale.y = 1 + Math.sin(m.bob * 1.4) * 0.012;
+      }
+      if (parts.jelly) {
+        const sq = Math.sin(m.bob * 2.6);
+        parts.jelly.scale.set(1 + sq * 0.035, 1 - sq * 0.05, 1 + sq * 0.035);
       }
       // 피격 경직 — 맞은 순간 몸이 젖혀지고 머리가 튕긴다
       if (m.flinch > 0) {
@@ -2210,6 +2243,10 @@ export class Game {
       this.fx.impact(pos, crit ? 0xfff0b0 : 0xffe6c8, crit ? 1.4 : 0.85);
       this.fx.hitFlash(m.mesh, 0xffffff, 0.12);
       m.flinch = 0.26;
+      m.knockT = isBoss ? 0.14 : 0.26;
+      const kdx = m.mesh.position.x - this.hero.position.x, kdz = m.mesh.position.z - this.hero.position.z;
+      const kd = Math.hypot(kdx, kdz) || 1;
+      m.knockX = kdx / kd; m.knockZ = kdz / kd;
       audio.sfx(crit ? 'crit' : 'hit');
       this.hitStop = Math.max(this.hitStop, crit ? 0.06 : 0.03);
       this.shake = Math.max(this.shake, crit ? 0.32 : 0.12);
@@ -2250,6 +2287,8 @@ export class Game {
     m.respawnT = rand(8, 14);
     this.state.kills++;
     this.fx.petalBurst(m.mesh.position.clone().setY(0.9), 0xffd6e4, 12);
+    this.fx.soulRise(m.mesh.position.clone().setY(0.7), 0xcfe6ff);
+    this.fx.dust(m.mesh.position, 0xb8ae98, 10, 1.1);
     this.giveExp(m.def.exp, m.mesh.position);
     const gold = m.def.gold + Math.floor(Math.random() * 5);
     this.state.gold += gold;
@@ -2390,6 +2429,7 @@ export class Game {
     this.fx.petalBurst(this.hero.position.clone(), 0xffe4ec, 10);
     this.fx.dashStreak(this.hero.position, this.heroYaw, 0xcfeaff, 4.0);
     this.fx.ring(this.hero.position, 0xffffff, 2.4, 0.3, 0.5);
+    this.fx.dust(this.hero.position, 0xd8d0c0, 9, 1.3);
   }
 
   castSkill(slot) {
@@ -3071,7 +3111,7 @@ export class Game {
   snapCamera() {
     const p = this.hero.position;
     if (!this.camPivot) this.camPivot = new THREE.Vector3();
-    this.camPivot.set(p.x, p.y + 3.2, p.z);
+    this.camPivot.set(p.x, p.y + 2.55, p.z);
     const cp = Math.cos(this.cameraPitch);
     this.camera.position.set(
       this.camPivot.x + Math.sin(this.cameraYaw) * this.cameraDist * cp,
@@ -3104,7 +3144,7 @@ export class Game {
     const follow = 1 - Math.exp(-dt * 18);
     this.camPivot.x += (p.x - this.camPivot.x) * follow;
     this.camPivot.z += (p.z - this.camPivot.z) * follow;
-    this.camPivot.y += (p.y + 3.2 - this.camPivot.y) * (1 - Math.exp(-dt * 10));
+    this.camPivot.y += (p.y + 2.55 - this.camPivot.y) * (1 - Math.exp(-dt * 10));
 
     const cp = Math.cos(this.cameraPitch);
     _vDesired.set(

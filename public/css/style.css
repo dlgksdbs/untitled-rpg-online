@@ -724,3 +724,333 @@ button { font-family: inherit; border: none; background: none; color: inherit; c
   #qualityChip { font-size: 8.5px; padding: 1px 6px; }
   .bar.xp { height: 8px; }
 }
+
+/* ══════════════════════════════════════════════════════════════
+   퀄리티 상향 — 다크 판타지 HUD v4
+   · 패널: 안쪽 광택 + 금테 + 은은한 외곽광
+   · 게이지: 유리 광택 · 눈금 · 피해 잔상
+   · 이름표 · 미니맵 · 스킬 버튼 · 모달까지 같은 질감으로 통일
+   ══════════════════════════════════════════════════════════════ */
+
+:root {
+  --gold-2: #e9c987;
+  --gold-deep: #7a5d24;
+  --plate-a: rgba(46, 54, 68, 0.96);
+  --plate-b: rgba(15, 18, 25, 0.97);
+}
+
+/* ── 공통 패널 질감 ── */
+#profile, #goldChip, #questCard, #craftChip, #bossBar {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0) 46%),
+    linear-gradient(180deg, var(--plate-a), var(--plate-b));
+  border: 1px solid rgba(201, 164, 92, 0.52);
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 240, 210, 0.14),
+    inset 0 0 22px rgba(0, 0, 0, 0.35);
+  position: relative;
+}
+#profile::after, #questCard::after, #craftChip::after {
+  content: "";
+  position: absolute; inset: 2px;
+  border-radius: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.045);
+  pointer-events: none;
+}
+
+/* 좌상단 프로필 — 모서리 장식 */
+#profile { padding: 8px 11px 9px 8px; }
+.avatar {
+  position: relative;
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 58%),
+    linear-gradient(155deg, #7d8ea6, #1a202a 78%);
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.avatar::before {
+  content: "";
+  position: absolute; inset: -3px;
+  border: 1px solid rgba(201, 164, 92, 0.45);
+  border-radius: 6px;
+  clip-path: polygon(0 0, 38% 0, 38% 2%, 62% 2%, 62% 0, 100% 0, 100% 100%, 0 100%);
+  opacity: 0.85;
+}
+.pname { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+
+/* ── 게이지: 유리 광택 + 눈금 ── */
+.bar {
+  background: linear-gradient(180deg, rgba(0,0,0,0.72), rgba(0,0,0,0.45));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.bar > i {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), inset 0 -3px 6px rgba(0, 0, 0, 0.32);
+  border-radius: 3px;
+}
+.bar > i::after {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(90deg, rgba(0,0,0,0.16) 0 1px, rgba(0,0,0,0) 1px 9px);
+  border-radius: 3px;
+}
+.bar.hp > i { background: linear-gradient(180deg, #ff7a64 0%, #d63a2c 42%, #8f1a14 100%); }
+.bar.mp > i { background: linear-gradient(180deg, #7fc0ff 0%, #3a7fd8 45%, #1a3f8c 100%); }
+.bar.xp > i { background: linear-gradient(180deg, #ffe7a8 0%, #e2b755 40%, #a37c2f 100%); }
+.bar > span { letter-spacing: 0.3px; text-shadow: 0 1px 2px rgba(0,0,0,0.95), 0 0 4px rgba(0,0,0,0.7); }
+
+/* ── 구역 표시 ── */
+#zoneChip {
+  background: linear-gradient(90deg, rgba(18, 22, 30, 0.92), rgba(18, 22, 30, 0.42));
+  border-left: 2px solid var(--gold-2);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border-radius: 3px; padding: 3px 10px 3px 8px;
+}
+#zoneChip b { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+#zoneBadge {
+  background: linear-gradient(180deg, #f0dda8, #c9a45c 60%, #9a7528);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* ── 미니맵: 금테 링 + 안쪽 비네트 ── */
+#minimapWrap {
+  border: 2px solid rgba(201, 164, 92, 0.85);
+  box-shadow:
+    0 0 0 3px rgba(10, 12, 16, 0.72),
+    0 6px 20px rgba(0, 0, 0, 0.6),
+    inset 0 0 18px rgba(0, 0, 0, 0.7),
+    0 0 14px rgba(201, 164, 92, 0.22);
+}
+#minimapWrap::after {
+  content: ""; position: absolute; inset: 4px; border-radius: 50%;
+  box-shadow: inset 0 0 16px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+}
+#mmZone {
+  background: linear-gradient(180deg, rgba(8,10,14,0.2), rgba(8,10,14,0.9));
+  font-size: 7.5px; letter-spacing: 0.4px;
+}
+
+/* ── 퀘스트 카드 ── */
+#questCard { border-left: 3px solid var(--gold-2); }
+#questCard .qhead { font-size: 11px; letter-spacing: 0.2px; }
+#questText { color: #b6ad9b; }
+
+/* ── 보스 바 ── */
+#bossBar {
+  border: 1px solid rgba(226, 178, 96, 0.7);
+  background:
+    linear-gradient(180deg, rgba(70, 30, 30, 0.55), rgba(12, 8, 10, 0.95));
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.65), 0 0 18px rgba(220, 90, 70, 0.18), inset 0 1px 0 rgba(255, 220, 180, 0.12);
+}
+.bossTrack { height: 10px; border-radius: 3px; box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.9); }
+.bossTrack > i {
+  background: linear-gradient(180deg, #ff7a5a 0%, #d3372a 45%, #7d1410 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 210, 190, 0.4);
+  position: relative;
+}
+.bossTrack > i::after {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(90deg, rgba(0,0,0,0.2) 0 1px, rgba(0,0,0,0) 1px 12px);
+}
+
+/* ── 상단 아이콘 버튼 ── */
+.iconbtn {
+  border-radius: 6px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.1), rgba(255,255,255,0) 52%),
+    linear-gradient(180deg, #333c49, #12161d);
+  border: 1px solid rgba(201, 164, 92, 0.45);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.iconbtn:active { background: linear-gradient(180deg, #4a5768, #1b222c); }
+
+/* 금화 칩 */
+#goldChip {
+  border-radius: 999px; padding: 3px 11px 3px 8px;
+  letter-spacing: 0.3px;
+}
+#goldChip b { text-shadow: 0 0 8px rgba(255, 205, 90, 0.45); }
+
+/* ── 스킬 · 물약 · 공격 버튼 ── */
+.skill {
+  border-radius: 8px;
+  background:
+    radial-gradient(circle at 50% 22%, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, #2f3742, #10141a);
+  border: 1px solid rgba(201, 164, 92, 0.5);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -6px 12px rgba(0, 0, 0, 0.45);
+}
+.skill .ico { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65)); }
+.skill:active { transform: scale(0.95); }
+.skill.ready { border-color: rgba(238, 217, 163, 0.8); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 10px rgba(238, 217, 163, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14); }
+.pot {
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 24%, rgba(255,255,255,0.13), rgba(255,255,255,0) 60%),
+    linear-gradient(180deg, #2d3540, #0f1319);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.pot span { border-radius: 999px; font-size: 8.5px; }
+#atkBtn {
+  background:
+    radial-gradient(circle at 38% 26%, #b8443a, #6a1c16 55%, #2a0a08 100%);
+  border: 2px solid rgba(232, 198, 132, 0.9);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.7),
+    0 0 22px rgba(220, 70, 50, 0.28),
+    inset 0 2px 10px rgba(255, 150, 120, 0.28),
+    inset 0 -8px 16px rgba(0, 0, 0, 0.5);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+#atkBtn::after {
+  content: ""; position: absolute; inset: 6px; border-radius: 50%;
+  border: 1px solid rgba(255, 220, 180, 0.22);
+  pointer-events: none;
+}
+#dashBtn {
+  background:
+    radial-gradient(circle at 38% 28%, #4a6076, #131a23 72%);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* 조이스틱 */
+#stickBase {
+  background:
+    radial-gradient(circle at 50% 42%, rgba(70, 86, 106, 0.34), rgba(8, 10, 14, 0.52) 70%);
+  border: 1px solid rgba(201, 164, 92, 0.42);
+  box-shadow: inset 0 0 26px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+#stickBase::after {
+  content: ""; position: absolute; inset: 14px; border-radius: 50%;
+  border: 1px dashed rgba(201, 164, 92, 0.16);
+}
+#stickKnob {
+  background:
+    radial-gradient(circle at 36% 28%, #cdd9e6, #6f7f92 55%, #2b3441 100%);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.65), inset 0 1px 3px rgba(255, 255, 255, 0.5);
+}
+
+/* 프롬프트 */
+#promptBtn {
+  border-radius: 999px; padding: 10px 22px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.12), rgba(255,255,255,0) 52%),
+    linear-gradient(180deg, #43536a, #171e27);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 16px rgba(201, 164, 92, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* ── 이름표 ── */
+.plate .prow {
+  border-radius: 5px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0) 60%),
+    linear-gradient(180deg, rgba(26, 31, 40, 0.94), rgba(8, 10, 14, 0.9));
+  border: 1px solid rgba(201, 164, 92, 0.45);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  font-size: 11px; letter-spacing: 0.1px;
+  padding: 2.5px 8px 3px;
+}
+.plate .plv { font-size: 9px; color: #e0c489; }
+.plate .php { height: 4px; left: 3px; right: 3px; border-radius: 3px; }
+.plate .php i { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+.plate.boss .prow {
+  border-radius: 6px; font-size: 12.5px;
+  border-color: rgba(246, 206, 122, 0.9);
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.6), 0 0 18px rgba(255, 150, 120, 0.28), inset 0 1px 0 rgba(255, 220, 160, 0.16);
+}
+.plate.self .prow {
+  border-radius: 6px;
+  border-color: rgba(130, 186, 246, 0.8);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5), 0 0 14px rgba(110, 170, 255, 0.25), inset 0 1px 0 rgba(200, 225, 255, 0.18);
+}
+.plate.ai .prow { border-radius: 6px; }
+
+/* ── 토스트 · 데미지 ── */
+.toast {
+  border-radius: 6px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0) 60%),
+    rgba(10, 13, 18, 0.94);
+  border: 1px solid rgba(201, 164, 92, 0.45);
+  border-left: 3px solid var(--gold-2);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  padding: 7px 15px; font-size: 12px;
+}
+.dmg { text-shadow: 0 2px 3px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.55); letter-spacing: 0.2px; }
+
+/* ── 모달 시트 ── */
+#modal {
+  border-radius: 14px 14px 0 0;
+  border: 1px solid rgba(201, 164, 92, 0.5);
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.045), rgba(255,255,255,0) 22%),
+    linear-gradient(180deg, #1d232c, #0d1015);
+  box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 240, 210, 0.1);
+}
+.mhead {
+  padding: 15px 17px 12px;
+  border-bottom: 1px solid rgba(201, 164, 92, 0.32);
+  background: linear-gradient(180deg, rgba(201, 164, 92, 0.07), rgba(201, 164, 92, 0));
+}
+.mhead b { font-size: 15.5px; letter-spacing: 0.5px; }
+#modalClose {
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(201, 164, 92, 0.35);
+}
+.card {
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(180deg, rgba(48, 56, 68, 0.55), rgba(18, 22, 29, 0.9));
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.card.equipped {
+  border-color: rgba(226, 189, 116, 0.75);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4), 0 0 14px rgba(201, 164, 92, 0.16), inset 0 1px 0 rgba(255, 240, 210, 0.1);
+}
+.btn {
+  border-radius: 6px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.1), rgba(255,255,255,0) 52%),
+    linear-gradient(180deg, #415066, #1a212b);
+  border: 1px solid rgba(201, 164, 92, 0.55);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.btn.ghost { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.sec h3 { font-size: 12.5px; letter-spacing: 0.3px; color: var(--gold-2); }
+.tag { border-radius: 4px; }
+.slot { border-radius: 8px; }
+.slot.filled { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4), 0 0 12px rgba(201, 164, 92, 0.18), inset 0 1px 0 rgba(255,255,255,0.08); }
+
+/* 시작 화면 */
+.startCard {
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(201, 164, 92, 0.14), rgba(0, 0, 0, 0) 62%),
+    linear-gradient(180deg, rgba(30, 36, 47, 0.95), rgba(10, 13, 18, 0.97));
+  border: 1px solid rgba(201, 164, 92, 0.55);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 240, 210, 0.1);
+}
+.startCard h1 { letter-spacing: 2px; text-shadow: 0 0 24px rgba(201, 164, 92, 0.45); }
+#startBtn {
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0) 52%),
+    linear-gradient(180deg, #5f7189, #222a36);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* 시설 라벨 */
+.faclabel b {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  background: linear-gradient(180deg, rgba(20, 24, 31, 0.82), rgba(10, 13, 18, 0.7));
+  border-radius: 4px;
+  border: 1px solid rgba(201, 164, 92, 0.3);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}

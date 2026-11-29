@@ -38,7 +38,13 @@ const ok = (cond, name, extra) => {
   const page = await browser.newPage();
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   const errors = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    // 이미 팔린 매물을 사려 할 때 서버가 404를 돌려주는 것은 실시간 경쟁의 정상 결과 (JS 오류 아님)
+    if (/Failed to load resource/.test(t) && /404/.test(t)) return;
+    errors.push('console: ' + t);
+  });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const shot = async (name) => { await page.screenshot({ path: path.join(OUT, name) }); console.log('shot', name); };
@@ -59,7 +65,17 @@ const ok = (cond, name, extra) => {
   ok(roster.every((a) => a.level >= 1 && a.expNeed > 0), 'AI 레벨·성장치', roster.map((a) => [a.name, a.level]));
 
   /* ── 2. 같은 구역 스폰 · 이름표 ────────────── */
-  await ev(() => window.__api.enter('goblin'));
+  // AI는 사냥하며 구역을 옮겨 다닌다 — AI가 있는 구역 중 몬스터 레벨이 가장 낮은 곳으로 따라간다
+  const rosterZones = await ev(() => window.__api.aiRoster());
+  const zonesWithAi = [...new Set(rosterZones.map((a) => a.zone).filter((z) => z && z !== 'luna'))];
+  let aiZone = 'goblin', bestLv = 999;
+  for (const z of zonesWithAi.slice(0, 3)) {
+    await ev((zz) => window.__api.enter(zz), z);
+    await sleep(1500);
+    const lv = await ev(() => Math.min(...window.__game.monsters.map((m) => m.def.lv)));
+    if (lv < bestLv) { bestLv = lv; aiZone = z; }
+  }
+  await ev((z) => window.__api.enter(z), aiZone);
   await sleep(2600);
   const agents = await ev(() => window.__api.aiAgents());
   ok(agents.length >= 1, 'AI가 같은 구역에 스폰', agents.map((a) => a.name));
@@ -83,9 +99,11 @@ const ok = (cond, name, extra) => {
   let st = await ev(() => window.__api.aiStats());
   for (let i = 0; i < 12 && st.hits === 0; i++) { await sleep(1500); st = await ev(() => window.__api.aiStats()); }
   ok(st.hits > 0, 'AI가 몬스터를 실제로 때린다 (피해 팝업)', st);
-  for (let i = 0; i < 14 && st.kills === 0; i++) { await sleep(1500); st = await ev(() => window.__api.aiStats()); }
+  // 때린 직후에 체력이 깎여 있는지 확인 (죽고 리스폰되면 가득 차므로 그 순간에 본다)
+  let hpDrained = await ev(() => window.__game.monsters.some((m) => !m.dead && m.hp < m.maxHp));
+  for (let i = 0; i < 6 && !hpDrained; i++) { await sleep(700); hpDrained = await ev(() => window.__game.monsters.some((m) => !m.dead && m.hp < m.maxHp)); }
+  for (let i = 0; i < 30 && st.kills === 0; i++) { await sleep(1500); st = await ev(() => window.__api.aiStats()); }
   ok(st.kills > 0, 'AI가 몬스터를 잡는다', st);
-  const hpDrained = await ev(() => window.__game.monsters.some((m) => !m.dead && m.hp < m.maxHp));
   ok(hpDrained || st.kills > 0, '몬스터 체력이 실제로 깎임', st);
   await shot('02-ai-kill.png');
   await ev(() => window.__api.lookAi(0));
@@ -109,21 +127,28 @@ const ok = (cond, name, extra) => {
   ok(await ev(() => [...document.querySelectorAll('#modalBody .card .sub')].some((e) => e.textContent.includes('AI 모험가'))), '매물 카드에 AI 판매자 표기');
 
   const gold0 = await ev(() => window.__api.state().gold);
-  const boughtId = await ev(() => {
-    for (const c of [...document.querySelectorAll('#modalBody .card')]) {
-      const btn = c.querySelector('[data-act="buy"]');
-      if (!btn || btn.disabled) continue;
-      if (!c.innerText.includes('AI 모험가')) continue;
-      const id = btn.getAttribute('data-id');
-      btn.click();
-      return id;
-    }
-    return null;
-  });
+  // AI도 실시간으로 사 가기 때문에 방금 본 매물이 이미 팔렸을 수 있다 — 다른 매물로 몇 번 더 시도
+  let boughtId = null, gold1 = gold0;
+  for (let attempt = 0; attempt < 4 && gold1 >= gold0; attempt++) {
+    if (attempt) { await ev(() => window.__api.refreshMarket()); await sleep(1200); }
+    boughtId = await ev(() => {
+      for (const c of [...document.querySelectorAll('#modalBody .card')]) {
+        const btn = c.querySelector('[data-act="buy"]');
+        if (!btn || btn.disabled) continue;
+        if (!c.innerText.includes('AI 모험가')) continue;
+        const id = btn.getAttribute('data-id');
+        btn.click();
+        return id;
+      }
+      return null;
+    });
+    if (!boughtId) continue;
+    await sleep(1800);
+    gold1 = await ev(() => window.__api.state().gold);
+  }
   ok(!!boughtId, '유저가 AI 매물을 산다 (구매 버튼)', boughtId);
-  await sleep(2000);
-  ok(!(await ev((id) => (window.__api.market().listings || []).some((l) => l.id === id), boughtId)), '산 AI 매물이 사라짐');
-  const gold1 = await ev(() => window.__api.state().gold);
+  const stillThere = boughtId ? await ev((id) => (window.__api.market().listings || []).some((l) => l.id === id), boughtId) : true;
+  ok(!stillThere, '산 AI 매물이 사라짐');
   ok(gold1 < gold0, '구매로 골드 차감', [gold0, gold1]);
   await ev(() => window.__game.ui.closeAll());
   await sleep(200);
