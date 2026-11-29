@@ -409,6 +409,13 @@ export class UI {
       ctx.fillStyle = '#d9534f';
       ctx.beginPath(); ctx.arc(mx, my, 2.4, 0, Math.PI * 2); ctx.fill();
     }
+    for (const a of g.aiAgents || []) {
+      const [mx, my] = toMap(a.mesh.position.x, a.mesh.position.z);
+      if (Math.hypot(mx - cx, my - cy) > R - 3) continue;
+      ctx.fillStyle = a.goal === 'strength' ? '#ffb07a' : '#8fe0a0';
+      ctx.beginPath(); ctx.arc(mx, my, 2.8, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(10,14,12,0.8)'; ctx.lineWidth = 1; ctx.stroke();
+    }
     if (g.boss && !g.boss.dead) {
       const [mx, my] = toMap(g.boss.mesh.position.x, g.boss.mesh.position.z);
       if (Math.hypot(mx - cx, my - cy) <= R - 3) {
@@ -981,6 +988,47 @@ export class UI {
     }
   }
 
+  /* AI 명단이 1초마다 갱신된다 — 가격 입력창을 건드리지 않게 AI 블록만 다시 그린다 */
+  onAiUpdate() {
+    if (this.panel !== 'market' || !this.modalOpen) return;
+    const cur = $('aiBlock');
+    if (!cur) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = this.renderAiBlock(this.game);
+    const next = tmp.firstElementChild;
+    if (next) cur.replaceWith(next);
+  }
+
+  /* 🤖 AI 모험가 · 모험가 랭킹 */
+  renderAiBlock(g) {
+    const roster = (g.aiRoster || []).slice();
+    const ranking = (g.aiRanking || []).slice();
+    const s = g.state;
+    const goalIcon = (goal) => (goal === 'strength' ? '⚔️' : '🎒');
+    let html = `<div class="sec" id="aiBlock"><h3>🤖 살아 움직이는 AI 모험가 <i>${roster.length}명</i></h3>
+      <div class="hintline" style="margin:0 0 6px">각자 목적을 가지고 사냥하며 레벨이 오르고, 거래소에 물건을 올리거나 적정 가격의 매물을 사 갑니다.</div>`;
+    if (!roster.length) html += `<div class="hintline">AI 모험가를 불러오는 중…</div>`;
+    else {
+      html += `<div class="mlist">`;
+      for (const a of roster) {
+        const mine = a.zone === s.zone;
+        html += `<span class="mat">${goalIcon(a.goal)} ${a.name} <b>Lv.${a.level}</b> · ${a.zoneName}${mine ? ' (이 구역)' : ''} · ${a.status}</span>`;
+      }
+      html += `</div>`;
+    }
+    if (ranking.length) {
+      html += `<div class="sec" style="margin-top:10px"><h3>🏆 모험가 랭킹</h3><div class="mlist">`;
+      ranking.slice(0, 8).forEach((r, i) => {
+        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1) + '.';
+        const tag = r.ai ? '🤖' : '🧑';
+        html += `<span class="mat">${medal} ${tag} ${r.name} <b>Lv.${r.level}</b> · ${r.zoneName || '모험 중'}</span>`;
+      });
+      html += `</div></div>`;
+    }
+    html += `</div>`;
+    return html;
+  }
+
   renderMarket(g) {
     const s = g.state;
     const m = g.market || { listings: [], mine: [], online: [] };
@@ -1034,7 +1082,7 @@ export class UI {
       html += `<div class="card">
         <div class="row">
           <div class="grow"><div class="name">${l.label}${l.item.kind === 'material' ? ` ×${l.qty}` : ''}</div>
-          <div class="sub">판매자 ${l.sellerName}${mine ? ' (나)' : ''}</div></div>
+          <div class="sub">판매자 ${l.sellerName}${mine ? ' (나)' : ''}${l.aiSeller ? ' · 🤖 AI 모험가' : ''}</div></div>
           <button class="btn pink" data-act="buy" data-id="${l.id}" ${canBuy ? '' : 'disabled'}>🪙 ${fmt(l.price)}</button>
         </div>
         ${owned ? '<div class="sub" style="margin-top:4px;color:#c06a7a">이미 가지고 있어요</div>' : ''}
@@ -1050,7 +1098,8 @@ export class UI {
       html += `<span class="mat">🧑‍🌾 ${o.name} <b>Lv.${o.level}</b> · ${z}</span>`;
     }
     html += `</div></div>`;
-    html += `<div class="hintline">출품한 물건은 내 가방에서 빠지고, 누구든 사면 골드가 바로 들어와요. 무기는 품질과 강화 수치 그대로 거래됩니다.</div>`;
+    html += this.renderAiBlock(g);
+    html += `<div class="hintline">출품한 물건은 내 가방에서 빠지고, 누구든 사면 골드가 바로 들어와요. AI 모험가도 적정 가격이면 몇십 초 안에 사 가요. 무기는 품질과 강화 수치 그대로 거래됩니다.</div>`;
     return html;
   }
 

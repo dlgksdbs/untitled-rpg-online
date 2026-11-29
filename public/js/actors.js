@@ -110,14 +110,19 @@ export function makeWeapon(def, enh = 0) {
   return g;
 }
 
-/* ── 플레이어: 판타지 전사 (관절 리깅 · 갑옷 · 망토) ───────── */
-export function makeHero(weaponDef) {
+/* ── 플레이어: 판타지 전사 (관절 리깅 · 갑옷 · 망토) ─────────
+   opt: AI 모험가처럼 색만 바꿔 입힐 때 사용 (기본값은 플레이어 그대로) */
+export function makeHero(weaponDef, opt = {}) {
   const group = new THREE.Group();
   const body = new THREE.Group();
   group.add(body);
 
-  const SKIN = 0xe8c39e;
-  const HAIR = 0x3a2a20;
+  const SKIN = opt.skin || 0xe8c39e;
+  const HAIR = opt.hair || 0x3a2a20;
+  const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
+  const CLOTH_MAIN = opt.cape || 0x5a6f9a;
+  const CLOTH_2 = shade(CLOTH_MAIN, 0.88);
+  const CLOTH_3 = shade(CLOTH_MAIN, 0.77);
   const STEEL = 0x9fb2c4;
   const STEEL_D = 0x6f8092;
   const LEATHER = 0x4a3626;
@@ -173,7 +178,7 @@ export function makeHero(weaponDef) {
   const collar = tbox(0.3, 0.08, 0.2, 'metal', STEEL_D);
   collar.position.y = 0.55;
   // 타바드 (허리 천)
-  const tabard = tbox(0.34, 0.44, 0.04, 'cloth_blue', 0x5a6f9a);
+  const tabard = tbox(0.34, 0.44, 0.04, 'cloth_blue', CLOTH_MAIN);
   tabard.position.set(0, -0.02, 0.19);
   const tabardTrim = tbox(0.36, 0.05, 0.05, 'metal', GOLD);
   tabardTrim.position.set(0, -0.24, 0.2);
@@ -253,15 +258,15 @@ export function makeHero(weaponDef) {
   const cape = new THREE.Group();
   cape.position.set(0, 0.52, -0.18);
   cape.rotation.x = 0.12;
-  const cape1 = tbox(0.46, 0.3, 0.03, 'cloth_blue', 0x5a6f9a);
+  const cape1 = tbox(0.46, 0.3, 0.03, 'cloth_blue', CLOTH_MAIN);
   cape1.position.y = -0.15;
   const capeJoint2 = new THREE.Group();
   capeJoint2.position.y = -0.3;
-  const cape2 = tbox(0.5, 0.3, 0.03, 'cloth_blue', 0x4f6390);
+  const cape2 = tbox(0.5, 0.3, 0.03, 'cloth_blue', CLOTH_2);
   cape2.position.y = -0.15;
   const capeJoint3 = new THREE.Group();
   capeJoint3.position.y = -0.3;
-  const cape3 = tbox(0.54, 0.28, 0.03, 'cloth_blue', 0x465a86);
+  const cape3 = tbox(0.54, 0.28, 0.03, 'cloth_blue', CLOTH_3);
   cape3.position.y = -0.14;
   const capeTrim = tbox(0.55, 0.04, 0.04, 'metal', GOLD);
   capeTrim.position.y = -0.27;
@@ -293,6 +298,30 @@ export function setHeroWeapon(hero, def, enh) {
   p.weapon = makeWeapon(def, enh);
   p.weapon.rotation.set(2.28, 0, -0.1);
   p.hand.add(p.weapon);
+}
+
+/* ── AI 모험가 — 플레이어와 같은 모델에 색·베지를 달리한다 ──
+   강해지기(⚔️)는 붉은 베지, 모으기(🎒)는 초록 베지. 발밑에 얇은 링을 두어
+   플레이어와 헷갈리지 않게 한다. */
+export function makeAdventurer(weaponDef, opt = {}) {
+  const hero = makeHero(weaponDef, opt);
+  hero.userData.kind = 'adventurer';
+  const badgeColor = opt.badge || (opt.goal === 'strength' ? 0xff9a5a : 0x8fe0a0);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.5, 0.62, 20),
+    new THREE.MeshBasicMaterial({ color: badgeColor, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.035;
+  hero.add(ring);
+  const badge = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.16, 0),
+    new THREE.MeshBasicMaterial({ color: badgeColor, transparent: true, opacity: 0.9, depthWrite: false })
+  );
+  badge.position.y = 2.3;
+  hero.add(badge);
+  hero.userData.badge = badge;
+  return hero;
 }
 
 /* ── 정통 판타지 몬스터 (블록/로폴리) ─────────────── */

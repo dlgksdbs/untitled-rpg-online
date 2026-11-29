@@ -7,7 +7,7 @@ import {
   SHOP_ITEMS, ALCHEMY, XP_TABLE, MAX_ENHANCE, enhanceCost, enhanceRate, weaponAtk, qualityMult,
   STATS, DAILY_REWARD, DASH_UPGRADE_COST, DASH_UPGRADE, salvageWeapon, RECOMBINE_COST, STARTER_SKILLS
 } from './data.js';
-import { makeHero, setHeroWeapon, makeMonster, makeNpc, sph } from './actors.js';
+import { makeHero, setHeroWeapon, makeMonster, makeNpc, makeAdventurer, sph } from './actors.js';
 import { buildZone, makeClouds, updateClouds, updateAmbient, updateWorldFX } from './world.js';
 import { updateTextures, setAnisotropy } from './textures.js';
 import { FX } from './fx.js';
@@ -75,6 +75,11 @@ export class Game {
     this.tipsShown = {};
     this.market = { listings: [], mine: [], online: [], connected: false, busy: false };
     this.facLabels = [];
+    this.aiRoster = [];          // 서버가 내려주는 AI 모험가 명단
+    this.aiRanking = [];
+    this.aiAgents = [];          // 이 구역에 실제로 그려지는 AI
+    this.aiKillCount = 0;
+    this.aiHitCount = 0;
     this.dashConfig = { cd: 0, dur: 0.30, speed: 42, iframes: 0.55, mana: 4 };
   }
 
@@ -186,6 +191,7 @@ export class Game {
     this.ui.drawMinimap();
     this.save();
     this.connectMarket();
+    this.fetchAi();
     if (this.state.crafting) this.ui.toast('제작 중이던 무기를 마저 만들어요 ⚒️', 'good', 2200);
   }
 
@@ -200,6 +206,7 @@ export class Game {
       this.market.connected = true;
       this.sendPresence();
       this.refreshMarket();
+      this.fetchAi();
     };
     ws.onmessage = (ev) => {
       let msg;
@@ -211,10 +218,12 @@ export class Game {
       } else if (msg.type === 'presence') {
         this.market.online = msg.online || [];
         this.ui.onMarketUpdate();
+      } else if (msg.type === 'ai') {
+        this.onAiUpdate(msg.ai, msg.ranking);
       } else if (msg.type === 'wallet') {
         if (msg.bought && msg.wallet) this.applyWallet(msg.wallet);
         if (msg.bought) {
-          this.ui.toast(`「${msg.bought.label}」이(가) 팔렸어요! 🪙 ${msg.bought.price.toLocaleString()}`, 'good', 3200);
+          this.ui.toast(`「${msg.bought.label}」이(가) 팔렸어요! 🪙 ${msg.bought.price.toLocaleString()}${msg.buyerName ? ' · ' + msg.buyerName : ''}`, 'good', 3200);
           audio.sfx('coin');
           this.refreshMarket();
         }
@@ -518,6 +527,315 @@ export class Game {
     }, 1200);
   }
 
+  /* ── AI 모험가 (가짜 플레이어) ─────────────────
+     성장·거래는 서버가 권위를 가진다. 여기서는 같은 구역의 AI를
+     3D로 세우고, 자기 레벨에 맞는 몬스터를 실제로 때려 잡게 한다. */
+  async fetchAi() {
+    try {
+      const r = await fetch('/api/ai');
+      const j = await r.json();
+      if (j && j.ok) this.onAiUpdate(j.ai, j.ranking);
+    } catch (e) { /* offline */ }
+  }
+
+  onAiUpdate(list, ranking) {
+    if (Array.isArray(list)) this.aiRoster = list;
+    if (Array.isArray(ranking)) this.aiRanking = ranking;
+    this.ui.onAiUpdate();
+    this.syncAiPlayers();
+  }
+
+  aiInZone() {
+    return (this.aiRoster || []).filter((a) => a.zone === this.state.zone);
+  }
+
+  clearAiPlayers(dispose = true) {
+    for (const a of this.aiAgents) {
+      const mesh = a.mesh;
+      if (!mesh) continue;
+      if (mesh.parent) mesh.parent.remove(mesh);
+      if (dispose) mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    }
+    this.aiAgents = [];
+  }
+
+  /* 같은 구역의 AI를 최대 2명만 그린다 (드로우콜·프레임 보호) */
+  syncAiPlayers() {
+    if (!this.zoneGroup) return;
+    const want = this.aiInZone().slice().sort((a, b) => b.level - a.level).slice(0, 2);
+    const ids = new Set(want.map((w) => w.id));
+    for (const a of this.aiAgents.slice()) {
+      if (ids.has(a.id)) continue;
+      if (a.mesh.parent) a.mesh.parent.remove(a.mesh);
+      a.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      this.aiAgents = this.aiAgents.filter((x) => x !== a);
+      this.plates && this.plates.drop && this.plates.drop(a);
+    }
+    for (const rec of want) {
+      const ex = this.aiAgents.find((a) => a.id === rec.id);
+      if (ex) { this.applyAiRecord(ex, rec); continue; }
+      this.spawnAiAgent(rec);
+    }
+  }
+
+  applyAiRecord(a, rec) {
+    a.record = rec;
+    a.name = rec.name;
+    a.goal = rec.goal;
+    a.goalName = rec.goalName;
+    a.level = rec.level;
+    a.status = rec.status;
+    a.weaponTotal = (rec.weapon && rec.weapon.total) || a.weaponTotal;
+    if (a.badge) a.badge.rotation.y = this.time * 1.6 + a.phase;
+  }
+
+  aiPalette(id) {
+    const PALETTES = [
+      { cape: 0x7a4a6a, hair: 0x2a2028 },
+      { cape: 0x3f6a5a, hair: 0x4a3324 },
+      { cape: 0x6a5a3a, hair: 0x2f2a1e },
+      { cape: 0x4a5a7a, hair: 0x1e2430 },
+      { cape: 0x86503c, hair: 0x3a2418 },
+      { cape: 0x5a4a7a, hair: 0x332a3a },
+      { cape: 0x3a6a7a, hair: 0x243038 },
+      { cape: 0x7a3a4a, hair: 0x2a1a20 }
+    ];
+    let h = 0;
+    for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 9973;
+    return PALETTES[h % PALETTES.length];
+  }
+
+  spawnAiAgent(rec) {
+    const wdef = WEAPON_BY_ID[rec.weapon && rec.weapon.id] || WEAPONS[0];
+    const pal = this.aiPalette(rec.id || 'ai');
+    const mesh = makeAdventurer(wdef, {
+      cape: pal.cape, hair: pal.hair, goal: rec.goal,
+      badge: rec.goal === 'strength' ? 0xff9a5a : 0x8fe0a0
+    });
+    if (rec.weapon && rec.weapon.enh) setHeroWeapon(mesh, wdef, rec.weapon.enh);
+    mesh.userData.height = 1.9;
+
+    // 서버가 알려준 위치 근처의 몬스터 자리에서 등장 — 되도록이면 플레이어 시야 근처
+    const lim = Math.max(20, (this.zoneRadius || 60) - 14);
+    let sx = rec.pos ? rec.pos.x : 0, sz = rec.pos ? rec.pos.z : 0;
+    let near = null;
+    const local = this.monsters.filter((m) => {
+      if (m.dead || m.deadT > 0 || m.hurtByPlayerT > 0) return false;
+      const d = Math.hypot(m.mesh.position.x - this.hero.position.x, m.mesh.position.z - this.hero.position.z);
+      return d > 11 && d < 46;
+    });
+    if (local.length) near = local[Math.floor(Math.random() * local.length)];
+    if (!near) near = this.nearestMonsterTo(sx, sz) || this.nearestMonsterTo(sx, sz, 1e9);
+    if (near) {
+      const ang = rand(0, Math.PI * 2), r = rand(3.4, 6.5);
+      sx = near.mesh.position.x + Math.cos(ang) * r;
+      sz = near.mesh.position.z + Math.sin(ang) * r;
+      if (Math.hypot(sx, sz) > lim) { sx *= lim / Math.hypot(sx, sz); sz *= lim / Math.hypot(sx, sz); }
+    }
+    for (let i = 0; i < 10; i++) {
+      const dp = Math.hypot(sx - this.hero.position.x, sz - this.hero.position.z);
+      if (dp > 9) break;
+      const a = Math.atan2(sz - this.hero.position.z, sx - this.hero.position.x) + rand(-1.2, 1.2);
+      sx = this.hero.position.x + Math.cos(a) * 12;
+      sz = this.hero.position.z + Math.sin(a) * 12;
+    }
+    const rr = Math.hypot(sx, sz);
+    if (rr > lim) { sx *= lim / rr; sz *= lim / rr; }
+    mesh.position.set(sx, 0, sz);
+    mesh.rotation.y = rand(0, Math.PI * 2);
+    this.zoneGroup.add(mesh);
+
+    const a = {
+      id: rec.id, name: rec.name, goal: rec.goal, goalName: rec.goalName, level: rec.level,
+      status: rec.status, mesh, badge: mesh.userData.badge,
+      yaw: mesh.rotation.y, walking: 0, walkPh: rand(0, 6.28), phase: rand(0, 6.28),
+      attackT: 0, atkCd: rand(0.3, 1.4), target: null, weaponTotal: (rec.weapon && rec.weapon.total) || 12,
+      dest: { x: sx, z: sz }, destT: 0, localStatus: rec.status
+    };
+    this.applyAiRecord(a, rec);
+    this.aiAgents.push(a);
+    return a;
+  }
+
+  nearestMonsterTo(x, z, maxDist = 26) {
+    let best = null, bd = maxDist;
+    for (const m of this.monsters) {
+      if (m.dead || m.deadT > 0) continue;
+      const d = Math.hypot(m.mesh.position.x - x, m.mesh.position.z - z);
+      if (d < bd) { bd = d; best = m; }
+    }
+    return best;
+  }
+
+  /* AI가 칠 몬스터 고르기 — 플레이어가 벌써 때린 몬스터와 같은 몬스터는 피한다 */
+  aiPickTarget(a) {
+    const pos = a.mesh.position;
+    let best = null, bd = 1e9;
+    let soft = null, sd = 1e9;
+    for (const m of this.monsters) {
+      if (m.dead || m.deadT > 0) continue;
+      if (this.aiAgents.some((o) => o !== a && o.target === m)) continue;
+      if (m.hurtByPlayerT > 0) continue;          // 플레이어가 손댄 몬스터는 양보
+      const d = Math.hypot(m.mesh.position.x - pos.x, m.mesh.position.z - pos.z);
+      if (d < sd) { sd = d; soft = m; }
+      const dp = Math.hypot(m.mesh.position.x - this.hero.position.x, m.mesh.position.z - this.hero.position.z);
+      if (dp < 7) continue;                      // 플레이어 바로 옆 몬스터도 양보
+      if (d < bd) { bd = d; best = m; }
+    }
+    return best || (sd < 90 ? soft : null);
+  }
+
+  updateAiPlayers(dt, active) {
+    if (!this.aiAgents.length) return;
+    const hp = this.hero.position;
+    for (const a of this.aiAgents) {
+      const mesh = a.mesh;
+      if (!mesh.parent) continue;
+      if (active === false) { this.animateAi(a, dt, false); continue; }
+      let t = a.target;
+      if (!t || t.dead || t.deadT > 0 || t.hurtByPlayerT > 0) t = this.aiPickTarget(a);
+      a.target = t;
+      if (t) {
+        const dx = t.mesh.position.x - mesh.position.x, dz = t.mesh.position.z - mesh.position.z;
+        const d = Math.hypot(dx, dz);
+        const stop = 1.3 * (t.def.scale || 1) + 0.9;
+        if (d > stop + 0.12) {
+          const sp = 5.7;
+          const step = Math.min(d - stop, sp * dt);
+          mesh.position.x += (dx / d) * step;
+          mesh.position.z += (dz / d) * step;
+          a.walking = Math.min(1, a.walking + dt * 6);
+          a.localStatus = '사냥 중';
+        } else {
+          a.walking = Math.max(0, a.walking - dt * 7);
+          a.atkCd -= dt;
+          if (a.atkCd <= 0) {
+            a.atkCd = rand(1.0, 1.45);
+            a.attackT = 0.34;
+            this.aiStrike(a, t);
+          }
+          a.localStatus = '사냥 중';
+        }
+        a.yaw = this.lerpAngle(a.yaw, Math.atan2(dx, dz), Math.min(1, dt * 9));
+      } else {
+        // 주변에 몬스터가 없으면 서버가 알려준 자리 근처를 서성인다
+        a.destT -= dt;
+        if (a.destT <= 0) {
+          a.destT = rand(3, 7);
+          const base = a.record && a.record.pos ? a.record.pos : { x: 0, z: 0 };
+          const ang = rand(0, Math.PI * 2), r = rand(2, 10);
+          a.dest = { x: base.x + Math.cos(ang) * r, z: base.z + Math.sin(ang) * r };
+        }
+        const dx = a.dest.x - mesh.position.x, dz = a.dest.z - mesh.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 1.4) {
+          const sp = 4.2;
+          mesh.position.x += (dx / d) * Math.min(d, sp * dt);
+          mesh.position.z += (dz / d) * Math.min(d, sp * dt);
+          a.walking = Math.min(1, a.walking + dt * 5);
+          a.yaw = this.lerpAngle(a.yaw, Math.atan2(dx, dz), Math.min(1, dt * 6));
+        } else {
+          a.walking = Math.max(0, a.walking - dt * 6);
+        }
+        a.localStatus = (a.record && a.record.status) || '이동 중';
+      }
+
+      const rr = Math.hypot(mesh.position.x, mesh.position.z);
+      const lim = Math.max(12, (this.zoneRadius || 60) - 5);
+      if (rr > lim) { mesh.position.x *= lim / rr; mesh.position.z *= lim / rr; }
+      // 플레이어와 겹치지 않게 가볍게 밀어낸다
+      const pdx = mesh.position.x - hp.x, pdz = mesh.position.z - hp.z;
+      const pd = Math.hypot(pdx, pdz);
+      if (pd < 1.2 && pd > 0.001) {
+        mesh.position.x = hp.x + (pdx / pd) * 1.2;
+        mesh.position.z = hp.z + (pdz / pd) * 1.2;
+      }
+      mesh.rotation.y = a.yaw;
+      this.animateAi(a, dt, true);
+    }
+  }
+
+  aiStrike(a, m) {
+    const power = Math.max(3, a.weaponTotal || 12);
+    const dmg = Math.max(1, Math.round(power * rand(0.8, 1.15)));
+    const pos = m.mesh.position.clone().setY(1.1 * (m.def.scale || 1) + 0.4);
+    this.fx.burst(pos, 0xd8ecff, 5, 2.6, 0.7, 7);
+    this.damageMonsterByAi(m, dmg);
+  }
+
+  /* AI의 공격 — 플레이어처럼 타격감은 주되 경험치·골드·퀘스트는 가져가지 않는다 */
+  damageMonsterByAi(m, dmg) {
+    if (!m || m.dead || m.deadT > 0) return;
+    if (m === this.boss) return;
+    m.hp -= dmg;
+    m.hitT = 0.16;
+    m.flinch = 0.24;
+    this.aiHitCount++;
+    const pos = m.mesh.position.clone();
+    pos.y += (m.mesh.userData.height || 1.5) * 0.55;
+    this.fx.popup(pos, dmg, 'ai');
+    this.fx.hitFlash(m.mesh, 0xdff0ff, 0.1);
+    if (m.hp <= 0) this.killMonsterByAi(m);
+  }
+
+  killMonsterByAi(m) {
+    if (!m || m.dead) return;
+    m.dead = true;
+    m.deadT = 0;
+    m.respawnT = rand(9, 15);
+    this.aiKillCount++;
+    this.fx.burst(m.mesh.position.clone().setY(0.8), 0xcfe6ff, 8, 3, 0.8, 8);
+  }
+
+  /* AI 이동·공격 모션 — 플레이어보다 가벼운 관절 애니메이션 */
+  animateAi(a, dt, active = true) {
+    const p = a.mesh.userData.parts;
+    if (!p || !p.legL) return;
+    const w = active ? (a.walking || 0) : 0;
+    const t = this.time + a.phase;
+    a.walkPh += dt * (4.2 + w * 5.2);
+    const s1 = Math.sin(a.walkPh);
+    const stride = (0.6 + w * 0.24) * w;
+    p.legL.rotation.x = -s1 * stride;
+    p.legR.rotation.x = s1 * stride;
+    if (p.shinL) p.shinL.rotation.x = Math.max(0, -s1) * 0.8 * w;
+    if (p.shinR) p.shinR.rotation.x = Math.max(0, s1) * 0.8 * w;
+    p.armL.rotation.x = s1 * 0.4 * w - 0.04;
+    p.armL.rotation.z = 0.09;
+    p.armR.rotation.x = -s1 * 0.26 * w - 0.12;
+    p.armR.rotation.z = 0.05;
+    if (p.foreArmR) p.foreArmR.rotation.x = -0.3 - 0.2 * w;
+    if (p.torso) {
+      p.torso.rotation.y = -s1 * 0.1 * w;
+      p.torso.rotation.x = 0.05 * w + Math.sin(t * 1.4) * 0.012;
+    }
+    if (p.head) {
+      p.head.rotation.y = -s1 * 0.03 * w + Math.sin(t * 0.6) * 0.06;
+      p.head.rotation.x = -0.02;
+    }
+    if (p.body) p.body.position.y = Math.abs(Math.cos(a.walkPh)) * 0.05 * w;
+    if (p.cape) p.cape.rotation.x = 0.1 + w * 0.18 + Math.sin(t * 3) * 0.03;
+    if (p.cape2) p.cape2.rotation.x = 0.04 + w * 0.1 + Math.sin(t * 3 - 0.7) * 0.04;
+    if (p.cape3) p.cape3.rotation.x = 0.02 + w * 0.07 + Math.sin(t * 3 - 1.3) * 0.04;
+    if (a.badge) {
+      a.badge.rotation.y = this.time * 1.6 + a.phase;
+      a.badge.position.y = 2.3 + Math.sin(t * 2) * 0.06;
+    }
+    if (a.attackT > 0) {
+      a.attackT = Math.max(0, a.attackT - dt);
+      const k = 1 - a.attackT / 0.34;
+      const wind = Math.min(1, k / 0.3);
+      const swing = Math.min(1, Math.max(0, (k - 0.28) / 0.4));
+      p.armR.rotation.x = -0.4 - wind * 1.7 + swing * 2.9;
+      p.armR.rotation.z = 0.1 + wind * 0.4 - swing * 0.55;
+      if (p.foreArmR) p.foreArmR.rotation.x = -0.45 - wind * 0.5 + swing * 0.35;
+      if (p.torso) p.torso.rotation.y = wind * 0.22 - swing * 0.35;
+      if (p.body) p.body.rotation.x = -0.06 * wind + swing * 0.12;
+    } else if (p.body) {
+      p.body.rotation.x = 0;
+    }
+  }
+
   /* ── 사냥터 이동 ─────────────────────────── */
   enterZone(zoneId, instant = false, from = null) {
     const z = ZONE_BY_ID[zoneId] || ZONES[0];
@@ -542,6 +860,8 @@ export class Game {
         m.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       });
       this.monsters = [];
+      this.aiRoster = this.aiRoster || [];
+      this.clearAiPlayers(true);
       this.plates.clear();
       if (this.boss) { this.scene.remove(this.boss.mesh); this.boss = null; }
       this.telegraphs.forEach((t) => { this.scene.remove(t.mesh); if (t.mesh.geometry) t.mesh.geometry.dispose(); });
@@ -613,6 +933,7 @@ export class Game {
       this.cameraPitch = 0.16;
       this.snapCamera();
       this.portalLock = 1.8;
+      this.syncAiPlayers();
       this.state.hp = clamp(this.state.hp, 1, this.maxHp);
       this.debuffs = { slowT: 0, curseT: 0, curseDps: 0, curseTick: 0 };
       audio.setZone(zoneId);
@@ -767,6 +1088,7 @@ export class Game {
     this.state.playSec += dtRaw;
 
     this.updatePlayer(dt);
+    this.updateAiPlayers(dt, !this.zoneChanging);
     this.updateMonsters(dt);
     this.updateBoss(dt);
     this.updateProjectiles(dt);
@@ -777,7 +1099,7 @@ export class Game {
       const p = this.hero.position;
       this.blobShadow.position.set(p.x, 0.045, p.z);
     }
-    this.plates.update(this.monsters, this.boss, this.hero, this.state.name, this.state.level);
+    this.plates.update(this.monsters, this.boss, this.hero, this.state.name, this.state.level, this.aiAgents);
     this.updateAmbientWorld(dt);
     this.updateFacilityLabels();
     this.fx.update(dtRaw);
@@ -1157,6 +1479,7 @@ export class Game {
         continue;
       }
       m.hitT = Math.max(0, m.hitT - dt);
+      if (m.hurtByPlayerT > 0) m.hurtByPlayerT -= dt;
       if (m.slowT > 0) m.slowT -= dt;
       if (m.bleedT > 0) {
         m.bleedT -= dt;
@@ -1176,7 +1499,7 @@ export class Game {
       if (dist < 14 && dist > 0.1) {
         this.inCombat = true;
         m.state = 'chase';
-        const sp = (m.def.speed || 2) * (m.slowT > 0 ? 0.45 : 1);
+        const sp = (m.def.speed || 2) * 1.08 * (m.slowT > 0 ? 0.45 : 1);
         const stop = m.def.ranged ? 9 : 1.35 * (m.def.scale || 1);
         if (dist > stop) {
           mesh.position.x += (dx / dist) * sp * dt;
@@ -1186,13 +1509,13 @@ export class Game {
         if (m.def.ranged) {
           m.shootCd -= dt;
           if (m.shootCd <= 0 && dist < 16) {
-            m.shootCd = rand(2.2, 3.2);
+            m.shootCd = rand(1.9, 2.9);
             this.shootAtPlayer(mesh.position, m.def.atk * 0.8, m.def.type === 'snowman' ? 0xbfe9ff : 0xff7a3a);
           }
         } else {
           m.attackCd -= dt;
           if (dist < 2.0 + (m.def.scale || 1) * 0.4 && m.attackCd <= 0) {
-            m.attackCd = rand(1.7, 2.6);
+            m.attackCd = rand(1.45, 2.25);
             m.windup = 0.35;
             m.attackAnim = 0.4;
           }
@@ -1846,6 +2169,8 @@ export class Game {
 
   damageMonster(m, power, opts = {}) {
     const isBoss = m === this.boss;
+    // 플레이어가 손댄 몬스터는 AI가 잠시 비켜준다 (사낭감 뻇기기 방지)
+    if (!isBoss) m.hurtByPlayerT = 6;
     // 겨울성의 수호신: 노란색일 때만 피해
     if (isBoss && m.mechanic === 'winterGuardian' && !m.yellow) {
       if (!opts.silent) {
@@ -2961,6 +3286,31 @@ export class Game {
       listItem: (kind, id, qty, price, q, e) => g.listItem(kind, id, qty, price, q, e),
       refreshMarket: () => g.refreshMarket(),
       market: () => g.market,
+      aiRoster: () => g.aiRoster,
+      aiRanking: () => g.aiRanking,
+      aiAgents: () => g.aiAgents.map((a) => ({
+        id: a.id, name: a.name, goal: a.goal, level: a.level, status: a.localStatus,
+        x: a.mesh.position.x, z: a.mesh.position.z, target: a.target ? a.target.def.name : null,
+        targetHp: a.target ? a.target.hp : null, attacking: a.attackT > 0
+      })),
+      aiStats: () => ({ kills: g.aiKillCount, hits: g.aiHitCount }),
+      fetchAi: () => g.fetchAi(),
+      goAi: (i = 0, d = 8) => {
+        const a = g.aiAgents[i];
+        if (!a) return null;
+        const ang = rand(0, Math.PI * 2);
+        g.hero.position.set(a.mesh.position.x + Math.cos(ang) * d, 0, a.mesh.position.z + Math.sin(ang) * d);
+        g.snapCamera();
+        return { x: a.mesh.position.x, z: a.mesh.position.z };
+      },
+      lookAi: (i = 0) => {
+        const a = g.aiAgents[i];
+        if (!a) return false;
+        const dx = a.mesh.position.x - g.hero.position.x, dz = a.mesh.position.z - g.hero.position.z;
+        g.cameraYaw = Math.atan2(dx, dz) + Math.PI;
+        g.snapCamera();
+        return true;
+      },
       buffs: () => ({ ...g.buffs }),
       debuffs: () => ({ ...g.debuffs }),
       hurt: (n) => g.hurtPlayer(n, g.hero.position),

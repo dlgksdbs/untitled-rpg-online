@@ -34,16 +34,18 @@ export class Nameplates {
     let rec = this.map.get(target);
     if (rec) return rec;
     const el = this.pool.pop() || document.createElement('div');
-    el.className = 'plate' + (kind === 'boss' ? ' boss' : kind === 'self' ? ' self' : '');
-    el.innerHTML = '<div class="prow"><span class="pnm"></span><span class="plv"></span></div><div class="php"><i></i></div>';
+    el.className = 'plate' + (kind === 'boss' ? ' boss' : kind === 'self' ? ' self' : kind === 'ai' ? ' ai' : '');
+    el.innerHTML = '<div class="prow"><span class="pnm"></span><span class="plv"></span></div><div class="pst"></div><div class="php"><i></i></div>';
     if (!el.parentNode) this.layer.appendChild(el);
     rec = {
       el,
       nameEl: el.querySelector('.pnm'),
       lvEl: el.querySelector('.plv'),
+      stEl: el.querySelector('.pst'),
       barEl: el.querySelector('.php'),
       fillEl: el.querySelector('.php i'),
       key: '',
+      status: '',
       w: 0,
       h: 0,
       ratio: -1,
@@ -53,16 +55,29 @@ export class Nameplates {
     return rec;
   }
 
-  label(rec, name, lv) {
-    const key = name + '|' + lv;
+  label(rec, name, lv, status) {
+    const key = name + '|' + lv + '|' + (status || '');
     if (rec.key === key) return;
     rec.key = key;
     rec.nameEl.textContent = name;
     rec.lvEl.textContent = 'Lv.' + lv;
+    if (rec.stEl) {
+      rec.stEl.textContent = status || '';
+      rec.stEl.style.display = status ? 'block' : 'none';
+    }
     rec.el.classList.add('show');   // 측정하려면 레이아웃이 살아 있어야 한다
     const w = rec.el.offsetWidth, h = rec.el.offsetHeight;
     rec.w = w || 60;
     rec.h = h || 22;
+  }
+
+  /* 대상이 사라졌을 때 (AI 제거 등) — 다음에 재사용하도록 돌려놓는다 */
+  drop(target) {
+    const rec = this.map.get(target);
+    if (!rec) return;
+    rec.el.classList.remove('show');
+    this.map.delete(target);
+    this.pool.push(rec.el);
   }
 
   health(rec, ratio) {
@@ -78,23 +93,23 @@ export class Nameplates {
     }
   }
 
-  /* monsters: Game.monsters, boss: Game.boss, hero: Game.hero */
-  update(monsters, boss, hero, heroName, heroLv) {
+  /* monsters: Game.monsters, boss: Game.boss, hero: Game.hero, aiList: Game.aiAgents */
+  update(monsters, boss, hero, heroName, heroLv, aiList) {
     if (!this.layer || !this.camera) return;
     this.camera.updateMatrixWorld();
     const vw = window.innerWidth, vh = window.innerHeight;
     const live = new Set();
     const cand = [];
 
-    const consider = (target, mesh, name, lv, hp, maxHp, kind, dead) => {
+    const consider = (target, mesh, name, lv, hp, maxHp, kind, dead, status) => {
       live.add(target);
       const rec = this.acquire(target, kind);
       if (dead || !mesh || !mesh.parent) { rec.el.classList.remove('show'); return; }
-      this.label(rec, name || (kind === 'self' ? '모험가' : '몬스터'), lv || 1);
-      if (kind !== 'self') this.health(rec, maxHp ? hp / maxHp : 1);
+      this.label(rec, name || (kind === 'self' ? '모험가' : '몬스터'), lv || 1, status);
+      if (kind !== 'self' && kind !== 'ai') this.health(rec, maxHp ? hp / maxHp : 1);
       const isBoss = kind === 'boss';
 
-      const headY = (mesh.userData.height || 1.8) + (isBoss ? 0.5 : kind === 'self' ? 0.42 : 0.32);
+      const headY = (mesh.userData.height || 1.8) + (isBoss ? 0.5 : kind === 'self' ? 0.42 : kind === 'ai' ? 0.6 : 0.32);
       tmpV.copy(mesh.position);
       tmpV.y += headY;
       const dist = this.camera.position.distanceTo(tmpV);
@@ -114,6 +129,14 @@ export class Nameplates {
     }
     if (boss) consider(boss, boss.mesh, boss.def.name, boss.def.lv, boss.hp, boss.maxHp, 'boss', boss.dead || boss.deadT > 0);
     if (hero) consider(HERO_KEY, hero, heroName, heroLv, 1, 1, 'self', false);
+    if (aiList) {
+      for (const a of aiList) {
+        if (!a || !a.mesh) continue;
+        const goalIcon = a.goal === 'strength' ? '⚔️' : '🎒';
+        consider(a, a.mesh, '🤖 ' + a.name, a.level, 1, 1, 'ai', false,
+          `${goalIcon} ${a.goalName || ''} · ${a.localStatus || a.status || '사냥 중'}`);
+      }
+    }
 
     // 사라진 대상 정리
     for (const [target, rec] of this.map) {

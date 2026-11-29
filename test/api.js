@@ -1,5 +1,6 @@
 'use strict';
 /* 서버 API · 거래소 단위 테스트 (브라우저 없이) */
+process.env.AI_QUIET = '1';   // 거래소 검증 중 AI의 자동 거래는 끔다 (결정성)
 const assert = require('assert');
 const mod = require('../server.js');
 const server = (mod.server || mod).listen(3120);

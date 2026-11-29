@@ -305,6 +305,35 @@ async function launch(tries = 6) {
   ok(back === 'luna', 'HUD 귀환 버튼 → 루나마을', back);
   await shot('11-return-luna.png');
 
+  /* ── AI 모험가(가짜 플레이어) — 화면·명단 (사냥·거래 전체 흐름은 test/ai-mobile.js) ── */
+  await ev(() => window.__api.enter('goblin'));
+  await sleep(2400);
+  const aiList0 = await ev(() => window.__api.aiAgents());
+  ok(aiList0.length >= 1, 'AI 모험가가 같은 구역에 스폰', aiList0.map((a) => a.name));
+  const rosterUi = await ev(() => window.__api.aiRoster());
+  ok(rosterUi.length === 8, 'AI 모험가 8명', rosterUi.length);
+  ok(rosterUi.filter((a) => a.goal === 'strength').length >= 3 && rosterUi.some((a) => a.goal === 'gather'), 'AI 목적 두 갈래', rosterUi.map((a) => a.goal));
+  ok(rosterUi.every((a) => a.goalName && a.zoneName && a.status && a.weapon), 'AI 목적/구역/상태/무기', rosterUi[0]);
+  const aiPlates = await ev(() => [...document.querySelectorAll('.plate.ai')].map((e) => e.textContent));
+  ok(aiPlates.length >= 1 && aiPlates.some((t) => t.includes('🤖')), 'AI 머리 위 이름표', aiPlates);
+  ok(aiPlates.some((t) => t.includes('강해지기') || t.includes('모으기')), 'AI 이름표에 목적·상태', aiPlates);
+  ok(aiList0.some((a) => a.target), 'AI가 사냥감을 잡고 있음', aiList0);
+  await ev(() => window.__api.goAi(0, 9));
+  await ev(() => window.__api.lookAi(0));
+  await sleep(700);
+  await shot('11b-ai-hunt.png');
+  await ev(() => window.__api.refreshMarket());
+  await sleep(800);
+  const mk = await ev(() => window.__api.market());
+  ok((mk.listings || []).some((l) => l.aiSeller), 'AI가 거래소에 매물을 올린다', (mk.listings || []).length);
+  await ev(() => window.__api.openPanel('market'));
+  await sleep(700);
+  await shot('13b-ai-market.png');
+  const aiBlockText = await ev(() => (document.getElementById('aiBlock') || {}).innerText || '');
+  ok(aiBlockText.includes('AI 모험가') && aiBlockText.includes('Lv.'), '거래소 패널에 AI 명단', aiBlockText.slice(0, 60));
+  ok(aiBlockText.includes('랭킹'), '모험가 랭킹 표시');
+  await close();
+
   /* ── 저장 유지 ─────────────────────────── */
   await ev(() => { window.__api.state().name = '테스트한윤'; window.__api.save(); });
   await sleep(2400);

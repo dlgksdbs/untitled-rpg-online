@@ -225,12 +225,12 @@ export const ZONES = [
     palette: { sky: 0x9dbfd8, fog: 0xb4cbbb, ground: 0x5e8a44, path: 0x8a6f4a, accent: 0xd98fa6 },
     theme: 'goblin',
     monsters: [
-      { type: 'slime', name: '슬라임', lv: 1, hp: 38, atk: 5, speed: 1.4, exp: 16, gold: 8, count: 14, scale: 1, drops: [['slimeGel', 0.75]] },
-      { type: 'goblin', name: '고블린', lv: 2, hp: 58, atk: 8, speed: 2.0, exp: 20, gold: 11, count: 15, scale: 1, drops: [['goblinBlood', 0.8], ['goblinHide', 0.3]] }
+      { type: 'slime', name: '슬라임', lv: 1, hp: 38, atk: 7, speed: 1.4, exp: 16, gold: 8, count: 14, scale: 1, drops: [['slimeGel', 0.75]] },
+      { type: 'goblin', name: '고블린', lv: 2, hp: 58, atk: 11, speed: 2.0, exp: 20, gold: 11, count: 15, scale: 1, drops: [['goblinBlood', 0.8], ['goblinHide', 0.3]] }
     ],
     boss: {
       type: 'armorGoblin', name: '갑옷 고블린', title: '고블린 마을의 보스', lv: 5,
-      hp: 1200, atk: 16, exp: 800, gold: 900, scale: 1.7, mechanic: 'armorGoblin', respawn: 60,
+      hp: 1200, atk: 22, exp: 800, gold: 900, scale: 1.7, mechanic: 'armorGoblin', respawn: 60,
       drops: [['goblinBlood', 1], ['goblinCore', 0.10], ['iron', 0.35], ['stone', 0.6]]
     },
     skills: [['multislash', 0.012]]
@@ -245,7 +245,7 @@ export const ZONES = [
     palette: { sky: 0x1a2230, fog: 0x2a3446, ground: 0x4a5468, path: 0x5f6a84, accent: 0x7fd6e8 },
     theme: 'cave',
     monsters: [
-      { type: 'caveGolem', name: '동굴 골렘', lv: 7, hp: 300, atk: 18, speed: 1.6, exp: 95, gold: 42, count: 16, scale: 1, drops: [['iron', 0.65], ['stone', 0.55], ['goldOre', 0.12], ['diamond', 0.04]] }
+      { type: 'caveGolem', name: '동굴 골렘', lv: 7, hp: 300, atk: 25, speed: 1.6, exp: 95, gold: 42, count: 16, scale: 1, drops: [['iron', 0.65], ['stone', 0.55], ['goldOre', 0.12], ['diamond', 0.04]] }
     ],
     skills: [['harden', 0.012]],
     ores: { count: 10, types: [['iron', 0.6], ['goldOre', 0.3], ['diamond', 0.1]] }
@@ -255,12 +255,12 @@ export const ZONES = [
     palette: { sky: 0xd9b98a, fog: 0xe0c9a4, ground: 0xc9a86e, path: 0xcbb488, accent: 0x7fa89a },
     theme: 'desert',
     monsters: [
-      { type: 'sandSlime', name: '샌드 슬라임', lv: 12, hp: 820, atk: 30, speed: 1.8, exp: 260, gold: 120, count: 14, scale: 1.1, slow: 0.45, drops: [['sand', 0.9], ['slimeGel', 0.4]] },
-      { type: 'mummy', name: '미라', lv: 16, hp: 1300, atk: 40, speed: 1.7, exp: 400, gold: 190, count: 14, scale: 1.05, curse: 0.5, drops: [['mummyWrap', 0.7], ['sand', 0.5], ['goldOre', 0.1]] },
-      { type: 'pyramidGuardian', name: '피라미드 수호자', lv: 20, hp: 2600, atk: 55, speed: 3.0, exp: 760, gold: 380, count: 6, scale: 1.15, drops: [['sandCore', 0.7], ['diamond', 0.15], ['goldOre', 0.4]] }
+      { type: 'sandSlime', name: '샌드 슬라임', lv: 12, hp: 820, atk: 40, speed: 1.8, exp: 260, gold: 120, count: 14, scale: 1.1, slow: 0.45, drops: [['sand', 0.9], ['slimeGel', 0.4]] },
+      { type: 'mummy', name: '미라', lv: 16, hp: 1300, atk: 54, speed: 1.7, exp: 400, gold: 190, count: 14, scale: 1.05, curse: 0.5, drops: [['mummyWrap', 0.7], ['sand', 0.5], ['goldOre', 0.1]] },
+      { type: 'pyramidGuardian', name: '피라미드 수호자', lv: 20, hp: 2600, atk: 74, speed: 3.0, exp: 760, gold: 380, count: 6, scale: 1.15, drops: [['sandCore', 0.7], ['diamond', 0.15], ['goldOre', 0.4]] }
     ],
     fixed: [
-      { type: 'pyramidGuardian', name: '피라미드 수호자', lv: 20, hp: 2600, atk: 55, speed: 3.0, exp: 760, gold: 380, count: 3, scale: 1.25, drops: [['sandCore', 0.7], ['diamond', 0.15], ['goldOre', 0.4]], at: [0, -52], spread: 10 }
+      { type: 'pyramidGuardian', name: '피라미드 수호자', lv: 20, hp: 2600, atk: 74, speed: 3.0, exp: 760, gold: 380, count: 3, scale: 1.25, drops: [['sandCore', 0.7], ['diamond', 0.15], ['goldOre', 0.4]], at: [0, -52], spread: 10 }
     ],
     skills: [['sandstorm', 0.014]]
   },
@@ -269,8 +269,8 @@ export const ZONES = [
     palette: { sky: 0x8a3a2a, fog: 0xb8674a, ground: 0x4a3230, path: 0x6a4a40, accent: 0xff7a3a },
     theme: 'lava',
     monsters: [
-      { type: 'lavaGolem', name: '용암 골렘', lv: 26, hp: 5400, atk: 78, speed: 1.5, exp: 1250, gold: 520, count: 10, scale: 1.2, drops: [['lavaRock', 0.8], ['stone', 0.4], ['goldOre', 0.2], ['diamond', 0.06]] },
-      { type: 'magmaBlaster', name: '마그마 블래스터', lv: 27, hp: 4300, atk: 86, speed: 2.1, exp: 1100, gold: 480, count: 9, scale: 1.0, ranged: true, drops: [['lavaRock', 0.75], ['ash', 0.5], ['manaStone', 0.02]] }
+      { type: 'lavaGolem', name: '용암 골렘', lv: 26, hp: 5400, atk: 103, speed: 1.5, exp: 1250, gold: 520, count: 10, scale: 1.2, drops: [['lavaRock', 0.8], ['stone', 0.4], ['goldOre', 0.2], ['diamond', 0.06]] },
+      { type: 'magmaBlaster', name: '마그마 블래스터', lv: 27, hp: 4300, atk: 114, speed: 2.1, exp: 1100, gold: 480, count: 9, scale: 1.0, ranged: true, drops: [['lavaRock', 0.75], ['ash', 0.5], ['manaStone', 0.02]] }
     ],
     skills: [['rubberSkin', 0.01]]
   },
@@ -279,7 +279,7 @@ export const ZONES = [
     palette: { sky: 0xc9a0a8, fog: 0xd8b8bc, ground: 0x87975f, path: 0x9a9488, accent: 0xc97f98 },
     theme: 'maple',
     monsters: [
-      { type: 'samurai', name: '무사', lv: 30, hp: 7200, atk: 98, speed: 2.4, exp: 1900, gold: 700, count: 14, scale: 1, drops: [['katanaLeather', 0.45], ['iron', 0.4], ['goldOre', 0.25]] }
+      { type: 'samurai', name: '무사', lv: 30, hp: 7200, atk: 130, speed: 2.4, exp: 1900, gold: 700, count: 14, scale: 1, drops: [['katanaLeather', 0.45], ['iron', 0.4], ['goldOre', 0.25]] }
     ],
     skills: [['multislash', 0.02]]
   },
@@ -288,11 +288,11 @@ export const ZONES = [
     palette: { sky: 0x6a2a3a, fog: 0x8a4a52, ground: 0x5a3a3a, path: 0x8a7a6a, accent: 0xff6a7a },
     theme: 'dojo',
     monsters: [
-      { type: 'samurai', name: '무사관 검객', lv: 36, hp: 11000, atk: 130, speed: 2.5, exp: 2600, gold: 900, count: 8, scale: 1.08, elite: true, drops: [['katanaLeather', 0.6], ['bloodShard', 0.08]] }
+      { type: 'samurai', name: '무사관 검객', lv: 36, hp: 11000, atk: 172, speed: 2.5, exp: 2600, gold: 900, count: 8, scale: 1.08, elite: true, drops: [['katanaLeather', 0.6], ['bloodShard', 0.08]] }
     ],
     boss: {
       type: 'bloodSamurai', name: '선혈의 사무라이', title: '무사관의 주인', lv: 38,
-      hp: 50000, atk: 210, exp: 9000, gold: 6000, scale: 1.6, mechanic: 'bloodSamurai', respawn: 45,
+      hp: 50000, atk: 275, exp: 9000, gold: 6000, scale: 1.6, mechanic: 'bloodSamurai', respawn: 45,
       drops: [['bloodShard', 0.55], ['brokenBlood', 0.02], ['katanaLeather', 0.4], ['goldOre', 0.8]]
     },
     skills: []
@@ -302,10 +302,10 @@ export const ZONES = [
     palette: { sky: 0xa8c8de, fog: 0xc0d6e4, ground: 0xd8e4ee, path: 0xb9c9d6, accent: 0x9fd0f0 },
     theme: 'glacier',
     monsters: [
-      { type: 'snowman', name: '눈사람', lv: 42, hp: 14000, atk: 160, speed: 1.6, exp: 2600, gold: 800, count: 14, scale: 1.1, ranged: true, drops: [['snowball', 0.8], ['frostCrystal', 0.25]] }
+      { type: 'snowman', name: '눈사람', lv: 42, hp: 14000, atk: 210, speed: 1.6, exp: 2600, gold: 800, count: 14, scale: 1.1, ranged: true, drops: [['snowball', 0.8], ['frostCrystal', 0.25]] }
     ],
     fixed: [
-      { type: 'snowman', name: '눈사람', lv: 42, hp: 14000, atk: 160, speed: 1.6, exp: 2600, gold: 800, count: 4, scale: 1.1, ranged: true, drops: [['snowball', 0.8], ['frostCrystal', 0.25]], at: [-44, 26], spread: 12 }
+      { type: 'snowman', name: '눈사람', lv: 42, hp: 14000, atk: 210, speed: 1.6, exp: 2600, gold: 800, count: 4, scale: 1.1, ranged: true, drops: [['snowball', 0.8], ['frostCrystal', 0.25]], at: [-44, 26], spread: 12 }
     ],
     skills: [['harden', 0.015]]
   },
@@ -314,7 +314,7 @@ export const ZONES = [
     palette: { sky: 0x9fbdd6, fog: 0xb8cfe0, ground: 0xe0ecf6, path: 0xc0d0de, accent: 0xbfe9ff },
     theme: 'edge',
     monsters: [
-      { type: 'yeti', name: '예티', lv: 47, hp: 22000, atk: 210, speed: 2.0, exp: 4200, gold: 1400, count: 10, scale: 1.3, drops: [['yetiFur', 0.6], ['frostCrystal', 0.4], ['diamond', 0.1]] }
+      { type: 'yeti', name: '예티', lv: 47, hp: 22000, atk: 278, speed: 2.0, exp: 4200, gold: 1400, count: 10, scale: 1.3, drops: [['yetiFur', 0.6], ['frostCrystal', 0.4], ['diamond', 0.1]] }
     ],
     skills: []
   },
@@ -325,7 +325,7 @@ export const ZONES = [
     monsters: [],
     boss: {
       type: 'titanArmorLord', name: '타이탄 아머로드', title: '겨울성 1관문의 수문장', lv: 51,
-      hp: 45000, atk: 260, exp: 16000, gold: 9000, scale: 1.9, mechanic: 'titan', respawn: 60,
+      hp: 45000, atk: 342, exp: 16000, gold: 9000, scale: 1.9, mechanic: 'titan', respawn: 60,
       drops: [['hardSkin', 1], ['diamond', 1], ['primordialElectric', 0.04]]
     },
     skills: []
@@ -337,7 +337,7 @@ export const ZONES = [
     monsters: [],
     boss: {
       type: 'incarnation', name: '파괴의 광선, 인큐네이션', title: '겨울성 2관문의 수문장', lv: 54,
-      hp: 65000, atk: 320, exp: 22000, gold: 12000, scale: 1.8, mechanic: 'incarnation', respawn: 60,
+      hp: 65000, atk: 422, exp: 22000, gold: 12000, scale: 1.8, mechanic: 'incarnation', respawn: 60,
       drops: [['brightCrystal', 1], ['iron', 1], ['primordialLight', 0.04]]
     },
     skills: []
@@ -349,7 +349,7 @@ export const ZONES = [
     monsters: [],
     boss: {
       type: 'winterGuardian', name: '겨울성의 수호신', title: '1세계의 최종보스', lv: 55,
-      hp: 100000, atk: 380, exp: 32000, gold: 20000, scale: 2.2, mechanic: 'winterGuardian', respawn: 70,
+      hp: 100000, atk: 500, exp: 32000, gold: 20000, scale: 2.2, mechanic: 'winterGuardian', respawn: 70,
       drops: [['warmCold', 1], ['stone', 1], ['primordialOre', 0.04]]
     },
     skills: []
@@ -359,11 +359,11 @@ export const ZONES = [
     palette: { sky: 0x120c18, fog: 0x241a2e, ground: 0x3a2438, path: 0x4a2a3a, accent: 0xff5a3a },
     theme: 'abyss',
     monsters: [
-      { type: 'abyssBat', name: '나락화 박쥐', lv: 55, hp: 15000, atk: 300, speed: 3.4, exp: 5000, gold: 1600, count: 12, scale: 0.9, fly: true, drops: [['ash', 0.8], ['manaStone', 0.06]] }
+      { type: 'abyssBat', name: '나락화 박쥐', lv: 55, hp: 15000, atk: 396, speed: 3.4, exp: 5000, gold: 1600, count: 12, scale: 0.9, fly: true, drops: [['ash', 0.8], ['manaStone', 0.06]] }
     ],
     boss: {
       type: 'abyssGuardian', name: '나락화 수호자', title: '나락의 마지막 문지기', lv: 55,
-      hp: 80000, atk: 360, exp: 30000, gold: 18000, scale: 2.0, mechanic: 'abyssGuardian', respawn: 70,
+      hp: 80000, atk: 475, exp: 30000, gold: 18000, scale: 2.0, mechanic: 'abyssGuardian', respawn: 70,
       drops: [['manaStone', 1], ['diamond', 0.6], ['primordialOre', 0.02]]
     },
     skills: []

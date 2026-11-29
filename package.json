@@ -7,10 +7,11 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node test/api.js && node test/replica.js",
-    "test:mobile": "node test/mobile.js",
+    "test": "node test/api.js && node test/replica.js && node test/ai.js",
+    "test:mobile": "node test/mobile.js && node test/ai-mobile.js",
     "test:live": "node test/live.js",
     "test:market": "node test/market.js",
+    "test:ai": "node test/ai.js",
     "test:zones": "node test/zones.js",
     "test:boot": "node test/boot.js",
     "test:plates": "node test/plates.js",

@@ -1,5 +1,6 @@
 'use strict';
 /* 2인 실브라우저 거래소 검증: A 출품 → B 구매 → A 골드 입금 · B 가방 획득 */
+process.env.AI_QUIET = '1';   // 거래소 검증 중 AI의 자동 거래는 끈다 (결정성)
 process.env.LD_LIBRARY_PATH = '/workspace/.cache/chromelibs/root/usr/lib/x86_64-linux-gnu:' + (process.env.LD_LIBRARY_PATH || '');
 const fs = require('fs');
 const path = require('path');
