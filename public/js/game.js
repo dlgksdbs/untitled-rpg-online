@@ -549,12 +549,25 @@ export class Game {
     return (this.aiRoster || []).filter((a) => a.zone === this.state.zone);
   }
 
+  disposeAiMesh(mesh) {
+    if (!mesh) return;
+    if (mesh.parent) mesh.parent.remove(mesh);
+    mesh.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        // 캐시해 공유하는 재질(tmat)은 지우지 않는다
+        ms.forEach((m) => { if (!(m.userData && m.userData.shared)) m.dispose(); });
+      }
+    });
+  }
+
   clearAiPlayers(dispose = true) {
     for (const a of this.aiAgents) {
       const mesh = a.mesh;
       if (!mesh) continue;
-      if (mesh.parent) mesh.parent.remove(mesh);
-      if (dispose) mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      if (dispose) this.disposeAiMesh(mesh);
+      else if (mesh.parent) mesh.parent.remove(mesh);
     }
     this.aiAgents = [];
   }
@@ -566,8 +579,7 @@ export class Game {
     const ids = new Set(want.map((w) => w.id));
     for (const a of this.aiAgents.slice()) {
       if (ids.has(a.id)) continue;
-      if (a.mesh.parent) a.mesh.parent.remove(a.mesh);
-      a.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      this.disposeAiMesh(a.mesh);
       this.aiAgents = this.aiAgents.filter((x) => x !== a);
       this.plates && this.plates.drop && this.plates.drop(a);
     }
