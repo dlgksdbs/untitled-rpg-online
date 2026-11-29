@@ -629,8 +629,17 @@ export function buildZone(zoneId) {
   };
   const gates = GATES[zoneId] || [];
   GATE_CLEAR = gates;
-  // 시작 카메라(스폰 뒤 13m)가 나무·바위에 끼지 않도록 비워 둔다
-  SPAWN_CLEAR = [{ x: (zone.spawn || [0, 20])[0], z: (zone.spawn || [0, 20])[1] + 13 }];
+  // 시작 카메라(스폰 뒤 13m)와 문 도착 지점이 나무·바위에 끼지 않도록 비워 둔다
+  SPAWN_CLEAR = [
+    { x: (zone.spawn || [0, 20])[0], z: (zone.spawn || [0, 20])[1] },
+    { x: (zone.spawn || [0, 20])[0], z: (zone.spawn || [0, 20])[1] + 13 }
+  ];
+  for (const g of gates) {
+    const len = Math.hypot(g.x, g.z) || 1;
+    const ux = g.x / len, uz = g.z / len;
+    SPAWN_CLEAR.push({ x: g.x - ux * 38, z: g.z - uz * 38 });
+    SPAWN_CLEAR.push({ x: g.x - ux * 24.6, z: g.z - uz * 24.6 });
+  }
 
   /* ── 루나마을: 중앙 섬 ───────────────────── */
   if (zoneId === 'luna') {
