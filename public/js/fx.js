@@ -146,7 +146,7 @@ export class FX {
   /* 타격 순간 — 섬광 + 사방 파편 + 충격 링 */
   impact(pos, color = 0xfff0c0, power = 1) {
     this.burst(pos, color, Math.round(8 + 6 * power), 5 + 3 * power, 0.9 + 0.4 * power, 9);
-    this.ring(pos, color, 1.1 + power * 0.35, 0.26, 0.4);
+    this.ring(pos, color, 0.8 + power * 0.25, 0.24, 0.4);
     const g = new THREE.Sprite(new THREE.SpriteMaterial({
       map: glowTexture(), color, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending
     }));
@@ -335,18 +335,23 @@ export class FX {
     this.petalBurst(new THREE.Vector3(pos.x, pos.y + 1.2, pos.z), 0xfff0a8, 22);
   }
 
+  /* 피격 섬광 — 재질은 관절끼리 공유되므로 '재질' 단위로 원래 값을 기억한다.
+     (메시 단위로 기억하면 같은 재질을 두 번 덮어써서 흰색으로 굳는다) */
   hitFlash(obj, color = 0xffffff, dur = 0.12) {
+    const mats = new Set();
     obj.traverse((c) => {
-      if (c.isMesh && c.material && c.material.emissive) {
-        if (c.userData._eo === undefined) {
-          c.userData._eo = c.material.emissive.getHex();
-          c.userData._ei = c.material.emissiveIntensity;
-        }
-        c.material.emissive.setHex(color);
-        c.material.emissiveIntensity = 0.55;
+      if (!c.isMesh || !c.material) return;
+      const m = c.material;
+      if (!m.emissive) return;
+      if (!m.userData._flashOrigin) {
+        m.userData._flashOrigin = { hex: m.emissive.getHex(), ei: m.emissiveIntensity };
       }
+      m.emissive.setHex(color);
+      m.emissiveIntensity = 0.5;
+      mats.add(m);
     });
-    (this._flashes || (this._flashes = [])).push({ obj, t: 0, dur });
+    if (!mats.size) return;
+    (this._flashes || (this._flashes = [])).push({ mats: [...mats], t: 0, dur });
   }
 
   update(dt) {
@@ -444,12 +449,13 @@ export class FX {
         const f = this._flashes[i];
         f.t += dt;
         if (f.t >= f.dur) {
-          f.obj.traverse((c) => {
-            if (c.isMesh && c.material && c.userData._eo !== undefined) {
-              c.material.emissive.setHex(c.userData._eo);
-              c.material.emissiveIntensity = c.userData._ei;
-            }
-          });
+          for (const m of f.mats) {
+            const o = m.userData._flashOrigin;
+            if (!o) continue;
+            m.emissive.setHex(o.hex);
+            m.emissiveIntensity = o.ei;
+            delete m.userData._flashOrigin;
+          }
           this._flashes.splice(i, 1);
         }
       }

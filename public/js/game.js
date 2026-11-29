@@ -2148,11 +2148,12 @@ export class Game {
 
     const yaw = this.heroYaw;
     const range = (this.weaponDef.reach || 2.5) + 0.5;
-    this.fx.slash(this.hero.position.clone().add(new THREE.Vector3(0, 0.2, 0)), yaw, 0xfff3d6, range + 0.6, 110, 0.24);
+    const arcR = range * 0.72;
+    this.fx.slash(this.hero.position.clone().add(new THREE.Vector3(0, 0.2, 0)), yaw, 0xfff3d6, arcR, 105, 0.24);
     if (this.combo === 1) {
-      this.fx.slash(this.hero.position.clone().add(new THREE.Vector3(0, 0.7, 0)), yaw + 0.5, 0xffffff, range * 0.9, 80, 0.18);
+      this.fx.slash(this.hero.position.clone().add(new THREE.Vector3(0, 0.7, 0)), yaw + 0.5, 0xffffff, arcR * 0.85, 80, 0.18);
     } else if (this.combo === 2) {
-      this.fx.slash(this.hero.position.clone().add(new THREE.Vector3(0, 0.4, 0)), yaw, 0xffe9b8, range + 0.9, 130, 0.26);
+      this.fx.slash(this.hero.position.clone().add(new THREE.Vector3(0, 0.4, 0)), yaw, 0xffe9b8, arcR * 1.15, 120, 0.26);
     }
     const weaponBonus = this.weaponDef.bonus || {};
     this.hitArc(yaw, range + 0.6, this.combo === 2 ? 130 : 115, this.atk * (this.combo === 2 ? 1.3 : 1), {});
