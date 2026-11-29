@@ -12,6 +12,7 @@ const R = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 let DOT_TEX = null;
 let GATE_CLEAR = [];
+let SPAWN_CLEAR = [];
 
 function dotTexture() {
   if (DOT_TEX) return DOT_TEX;
@@ -338,6 +339,7 @@ function scatter(group, count, rMin, rMax, make, opts = {}) {
     if (opts.center && Math.hypot(x - opts.center[0], z - opts.center[1]) < (opts.clear || 14)) continue;
     if (GATE_CLEAR.some((g) => Math.hypot(x - g.x, z - g.z) < (opts.gateClear || 18))) continue;
     if (opts.avoid && opts.avoid(x, z)) continue;
+    if (SPAWN_CLEAR.some((c) => Math.hypot(x - c.x, z - c.z) < (opts.spawnClear || 12))) continue;
     group.add(make(x, z));
     placed++;
   }
@@ -627,6 +629,8 @@ export function buildZone(zoneId) {
   };
   const gates = GATES[zoneId] || [];
   GATE_CLEAR = gates;
+  // 시작 카메라(스폰 뒤 13m)가 나무·바위에 끼지 않도록 비워 둔다
+  SPAWN_CLEAR = [{ x: (zone.spawn || [0, 20])[0], z: (zone.spawn || [0, 20])[1] + 13 }];
 
   /* ── 루나마을: 중앙 섬 ───────────────────── */
   if (zoneId === 'luna') {
@@ -1351,6 +1355,7 @@ export function buildZone(zoneId) {
       const a = R(0, Math.PI * 2), r = R(14, radius - 4);
       const bx = Math.cos(a) * r, bz = Math.sin(a) * r;
       if (GATE_CLEAR.some((g) => Math.hypot(bx - g.x, bz - g.z) < 16)) continue;
+      if (SPAWN_CLEAR.some((g) => Math.hypot(bx - g.x, bz - g.z) < 7)) continue;
       const bush = sph(R(0.5, 1.2), zoneId === 'glacier' ? 0xdcecf5 : pick([0x7fc06a, 0x8fd17a, 0x6fbf6a]), {}, 6);
       bush.position.set(bx, R(0.1, 0.3), bz);
       bush.scale.y = 0.7;
