@@ -330,7 +330,7 @@ export class UI {
       } else mask.classList.remove('on');
     });
     const dm = $('dashBtn').querySelector('.cdmask');
-    if (g.cd.dash > 0) { dm.classList.add('on'); dm.style.setProperty('--a', `${(g.cd.dash / g.dashConfig.cd) * 360}deg`); }
+    if (g.cd.dash > 0 && g.dashConfig.cd > 0) { dm.classList.add('on'); dm.style.setProperty('--a', `${(g.cd.dash / g.dashConfig.cd) * 360}deg`); }
     else dm.classList.remove('on');
   }
 
@@ -722,7 +722,6 @@ export class UI {
     for (const w of WEAPONS) {
       if (w.id === 'wood') continue;
       const owned = s.owned.includes(w.id);
-      const lvOk = s.level >= w.level;
       const goldOk = s.gold >= w.cost;
       const mats = Object.entries(w.mats || {});
       const matsOk = mats.every(([m, n]) => (s.materials[m] || 0) >= n);
@@ -730,16 +729,16 @@ export class UI {
       html += `<div class="card ${owned ? 'locked' : ''}">
         <div class="row"><div class="grow">
           <div class="name">${w.name} ${owned ? `<span class="tag">보유 · 품질 ${qq}%</span>` : ''}</div>
-          <div class="sub">기본 공격력 ${w.atk} · 공속 ${w.aspd}s · 사거리 ${w.reach} · 필요 Lv.${w.level}</div>
+          <div class="sub">기본 공격력 ${w.atk} · 공속 ${w.aspd}s · 사거리 ${w.reach} · 레벨 제한 없음</div>
           <div class="sub">${w.desc}</div>
         </div>
-        ${owned ? `<span class="tag">제작 완료</span>` : `<button class="btn" data-act="craft" data-id="${w.id}" ${(!lvOk || !goldOk || !matsOk || c) ? 'disabled' : ''}>제작 ${w.craft}초</button>`}
+        ${owned ? `<span class="tag">제작 완료</span>` : `<button class="btn" data-act="craft" data-id="${w.id}" ${(!goldOk || !matsOk || c) ? 'disabled' : ''}>제작 ${w.craft}초</button>`}
         </div>
         <div class="mats" style="margin-top:7px">
           <span class="mat ${goldOk ? '' : 'miss'}">🪙 ${fmt(w.cost)}</span>
           ${mats.map(([m, n]) => `<span class="mat ${(s.materials[m] || 0) >= n ? '' : 'miss'}">${MATERIALS[m] ? MATERIALS[m].icon + MATERIALS[m].name : m} ${s.materials[m] || 0}/${n}</span>`).join('')}
           <span class="mat">⏳ ${w.craft}초</span>
-          ${!lvOk ? `<span class="mat miss">Lv.${w.level} 필요</span>` : ''}
+
         </div>
       </div>`;
     }
@@ -764,21 +763,16 @@ export class UI {
 
   renderEnhance(g) {
     const s = g.state;
-    let html = `<div class="hintline" style="margin-bottom:10px">강화는 +1부터 +${MAX_ENHANCE}까지. 단계가 높을수록 성공률이 낮아지고 실패하면 <b>한 단계 하락</b>할 수 있어요. 🧿 하락 방지권을 함께 쓰면 하락을 막습니다.</div>`;
+    let html = `<div class="hintline" style="margin-bottom:10px">강화는 <b>골드만</b> 있으면 상한 없이 계속할 수 있어요. 단계가 높을수록 성공률이 낮아지고 실패하면 <b>한 단계 하락</b>할 수 있습니다. 🧿 하락 방지권을 함께 쓰면 하락을 막습니다.</div>`;
     html += `<div class="sec"><h3>🧿 하락 방지권 <i>보유 ${s.items.protect || 0}개</i></h3></div>`;
     html += `<div class="sec"><h3>✨ 강화할 무기</h3>`;
     for (const id of s.owned) {
       const wd = W[id];
       const e = s.enh[id] || 0;
       const qq = s.qual[id] || 100;
-      if (e >= MAX_ENHANCE) {
-        html += `<div class="card"><div class="row"><div class="grow"><div class="name">${wd.name} <span class="tag gold">+${e} MAX</span></div>
-          <div class="sub">공격력 ${weaponAtk(wd, e, qq)} · 품질 ${qq}%</div></div></div></div>`;
-        continue;
-      }
       const c = enhanceCost(wd, e);
       const rate = enhanceRate(e);
-      const ok = s.gold >= c.gold && (s.materials.stone || 0) >= c.stone;
+      const ok = s.gold >= c.gold;
       const canProtect = (s.items.protect || 0) > 0;
       html += `<div class="card"><div class="row"><div class="grow">
         <div class="name">${wd.name} ${e ? `<span class="tag gold">+${e}</span>` : ''} <span class="tag">품질 ${qq}%</span></div>
@@ -786,7 +780,7 @@ export class UI {
         <div class="sub">성공 ${pct(rate.success)} · 유지 ${pct(rate.stay)} · 하락 ${pct(rate.drop)}</div>
         <div class="mats" style="margin-top:5px">
           <span class="mat ${s.gold >= c.gold ? '' : 'miss'}">🪙 ${fmt(c.gold)}</span>
-          <span class="mat ${(s.materials.stone || 0) >= c.stone ? '' : 'miss'}">🪨 돌 ${s.materials.stone || 0}/${c.stone}</span>
+          <span class="mat">상한 없음 · +${e + 1} 도전</span>
         </div></div>
         <div class="colbtns">
           <button class="btn pink" data-act="enhance" data-id="${id}" ${ok ? '' : 'disabled'}>강화</button>
@@ -919,10 +913,10 @@ export class UI {
     return `<div class="questbox">
       <div class="row" style="margin-bottom:8px"><span style="font-size:34px">💨</span>
         <div><h2>대시 업그레이드</h2><div class="sub">폭포 지기 · 루나마을 연못가</div></div></div>
-      <p>기본 대시는 짧고 쿨타임이 깁니다. 업그레이드하면 <b>더 빠르고 멀리</b>, 무적 시간도 길어지고 쿨타임이 <b>${DASH_UPGRADE_COST.toLocaleString()}G</b> 한 번으로 줄어듭니다.</p>
+      <p>대시는 <b>쿨타임 없이</b> 마나 4만 있으면 연속으로 쓸 수 있습니다. 업그레이드하면 <b>더 빠르고 멀리</b>, 무적 시간도 길어집니다. (${DASH_UPGRADE_COST.toLocaleString()}G)</p>
       <div class="reward">
-        <span class="mat">기본 · 쿨 2.0초</span>
-        <span class="mat">업그레이드 · 쿨 1.35초</span>
+        <span class="mat">기본 · 마나 4</span>
+        <span class="mat">업그레이드 · 마나 4 · 거리 +</span>
         <span class="mat">🪙 ${fmt(DASH_UPGRADE_COST)}</span>
       </div>
       <button class="btn" data-act="dashUp" ${s.dashUpgraded || s.gold < DASH_UPGRADE_COST ? 'disabled' : ''} style="width:100%">${s.dashUpgraded ? '이미 업그레이드 완료' : '대시 업그레이드'}</button>

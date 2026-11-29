@@ -1,7 +1,87 @@
-/* 전투·감성 이펙트: 꽃잎 검기, 부드러운 타격 불꽃, 데미지 숫자, 예고 장판, 회복 반짝임 */
+/* 전투·감성 이펙트: 검기 궤적(블레이드 트레일), 타격 불꽃, 데미지 숫자, 예고 장판, 회복 반짝임 */
 import * as THREE from '../vendor/three.module.min.js';
+import { glowTexture } from './textures.js';
 
 const tmpV = new THREE.Vector3();
+const tmpV2 = new THREE.Vector3();
+
+/* ── 검끝이 지나간 자리를 리본으로 남기는 궤적 ───────────── */
+export class BladeTrail {
+  constructor(scene, color = 0xffffff, max = 16) {
+    this.scene = scene;
+    this.max = max;
+    this.samples = [];
+    this.color = new THREE.Color(color);
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(max * 2 * 3);
+    const col = new Float32Array(max * 2 * 3);
+    const idx = [];
+    for (let i = 0; i < max - 1; i++) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      idx.push(a, b, c, b, d, c);
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.setDrawRange(0, 0);
+    const mat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 1,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false
+    });
+    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 6;
+    scene.add(this.mesh);
+    this.geo = geo;
+  }
+
+  setColor(hex) { this.color.setHex(hex); }
+
+  push(base, tip, strength = 1) {
+    this.samples.push({
+      base: base.clone(),
+      tip: tip.clone(),
+      life: 0.3,
+      a: Math.min(1, strength)
+    });
+    if (this.samples.length > this.max) this.samples.shift();
+  }
+
+  update(dt) {
+    for (const s of this.samples) s.life -= dt;
+    while (this.samples.length && this.samples[0].life <= 0) this.samples.shift();
+    const n = this.samples.length;
+    if (n < 2) {
+      this.geo.setDrawRange(0, 0);
+      return;
+    }
+    const pos = this.geo.attributes.position.array;
+    const col = this.geo.attributes.color.array;
+    for (let i = 0; i < n; i++) {
+      const s = this.samples[i];
+      const k = Math.max(0, s.life / 0.3);
+      // 끝으로 갈수록 가늘어지고 투명하게 (색을 어둡게 = 가산 혼합에서 투명)
+      const taper = 0.25 + 0.75 * (i / Math.max(1, n - 1));
+      const bright = k * k * s.a * taper;
+      pos[i * 6 + 0] = s.base.x; pos[i * 6 + 1] = s.base.y; pos[i * 6 + 2] = s.base.z;
+      pos[i * 6 + 3] = s.tip.x; pos[i * 6 + 4] = s.tip.y; pos[i * 6 + 5] = s.tip.z;
+      col[i * 6 + 0] = this.color.r * bright * 0.85;
+      col[i * 6 + 1] = this.color.g * bright * 0.85;
+      col[i * 6 + 2] = this.color.b * bright * 0.85;
+      col[i * 6 + 3] = this.color.r * bright;
+      col[i * 6 + 4] = this.color.g * bright;
+      col[i * 6 + 5] = this.color.b * bright;
+    }
+    this.geo.attributes.position.needsUpdate = true;
+    this.geo.attributes.color.needsUpdate = true;
+    this.geo.setDrawRange(0, (n - 1) * 6);
+  }
+}
 
 export class FX {
   constructor(scene, camera, domLayer) {
@@ -14,6 +94,8 @@ export class FX {
     this.popups = [];
     this.layerEl = domLayer;
     this.pool = [];
+    this.motes = [];
+    this.trail = new BladeTrail(scene, 0xfff3c8);
   }
 
   worldToScreen(pos) {
@@ -54,11 +136,37 @@ export class FX {
     }
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const m = new THREE.PointsMaterial({
-      color, size: 0.14 * size, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending
+      color, size: 0.14 * size, map: glowTexture(), transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending
     });
     const pts = new THREE.Points(geo, m);
     this.scene.add(pts);
     this.bursts.push({ pts, vel, t: 0, life: 0.7, gravity });
+  }
+
+  /* 타격 순간 — 섬광 + 사방 파편 + 충격 링 */
+  impact(pos, color = 0xfff0c0, power = 1) {
+    this.burst(pos, color, Math.round(10 + 8 * power), 5 + 3 * power, 1.0 + 0.4 * power, 9);
+    this.ring(pos, color, 1.6 + power * 0.5, 0.28, 0.4);
+    const g = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTexture(), color, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending
+    }));
+    g.scale.setScalar(1.6 + power);
+    g.position.copy(pos);
+    this.scene.add(g);
+    this.motes.push({ mesh: g, t: 0, life: 0.18, kind: 'flash' });
+  }
+
+  /* 대시 잔상 — 진행 방향으로 늘어난 빛줄기 */
+  dashStreak(pos, yaw, color = 0xbfe9ff, len = 3.2) {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.9, len),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.rotation.z = -yaw;
+    mesh.position.set(pos.x, 1.0, pos.z);
+    this.scene.add(mesh);
+    this.motes.push({ mesh, t: 0, life: 0.28, kind: 'fade', yaw });
   }
 
   petalBurst(pos, color = 0xffc2d8, count = 14) {
@@ -76,15 +184,23 @@ export class FX {
     this.bursts.push({ pts, vel, t: 0, life: 1.3, gravity: 1.4 });
   }
 
-  slash(pos, yaw, color = 0xffffff, range = 3.4, arc = 120, dur = 0.26) {
-    const geo = new THREE.RingGeometry(range * 0.35, range, 24, 1, -arc / 2 * Math.PI / 180, arc * Math.PI / 180);
-    const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  /* 검기 — 지면에 눕힌 링이 아니라, 칼이 지나간 평면을 따라 기울어진 초승달 */
+  slash(pos, yaw, color = 0xffffff, range = 3.4, arc = 120, dur = 0.26, tilt = 1.02) {
+    const geo = new THREE.RingGeometry(range * 0.58, range, 26, 1, -arc / 2 * Math.PI / 180, arc * Math.PI / 180);
+    const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
     const mesh = new THREE.Mesh(geo, m);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.rotation.z = yaw - Math.PI / 2;
-    mesh.position.set(pos.x, 0.85, pos.z);
+    mesh.rotation.set(-Math.PI / 2 + tilt, 0, yaw - Math.PI / 2, 'YXZ');
+    mesh.position.set(pos.x, 1.05, pos.z);
     this.scene.add(mesh);
-    this.slashes.push({ mesh, t: 0, life: dur });
+    this.slashes.push({ mesh, t: 0, life: dur, spin: (Math.random() > 0.5 ? 1 : -1) * 2.2 });
+    // 칼끝 라인 — 얇고 밝은 테두리
+    const edge = new THREE.Mesh(new THREE.RingGeometry(range * 0.95, range, 26, 1, -arc / 2 * Math.PI / 180, arc * Math.PI / 180),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    edge.rotation.copy(mesh.rotation);
+    edge.position.copy(mesh.position);
+    edge.position.y += 0.03;
+    this.scene.add(edge);
+    this.slashes.push({ mesh: edge, t: 0, life: dur * 0.75, spin: 0 });
   }
 
   ring(pos, color = 0xffffff, radius = 5, life = 0.6, startScale = 0.2) {
@@ -152,12 +268,11 @@ export class FX {
         c.material.emissiveIntensity = 0.9;
       }
     });
-    const list = this.bursts;
-    // 간단히 timers 배열로 복구
     (this._flashes || (this._flashes = [])).push({ obj, t: 0, dur });
   }
 
   update(dt) {
+    this.trail.update(dt);
     for (let i = this.bursts.length - 1; i >= 0; i--) {
       const b = this.bursts[i];
       b.t += dt;
@@ -177,6 +292,24 @@ export class FX {
         b.pts.geometry.dispose();
         b.pts.material.dispose();
         this.bursts.splice(i, 1);
+      }
+    }
+    for (let i = this.motes.length - 1; i >= 0; i--) {
+      const m = this.motes[i];
+      m.t += dt;
+      const k = m.t / m.life;
+      if (m.kind === 'flash') {
+        m.mesh.material.opacity = Math.max(0, 0.9 * (1 - k));
+        m.mesh.scale.setScalar(1.6 + k * 1.8);
+      } else if (m.kind === 'fade') {
+        m.mesh.material.opacity = Math.max(0, 0.42 * (1 - k));
+        m.mesh.position.y = 1.0 + k * 0.4;
+      }
+      if (m.t >= m.life) {
+        this.scene.remove(m.mesh);
+        if (m.mesh.geometry) m.mesh.geometry.dispose();
+        if (m.mesh.material) m.mesh.material.dispose();
+        this.motes.splice(i, 1);
       }
     }
     for (let i = this.rings.length - 1; i >= 0; i--) {
@@ -203,9 +336,10 @@ export class FX {
       const s = this.slashes[i];
       s.t += dt;
       const k = s.t / s.life;
-      s.mesh.material.opacity = Math.max(0, 0.85 * (1 - k * k));
-      s.mesh.scale.setScalar(1 + k * 0.35);
-      s.mesh.position.y = 0.85 + k * 0.5;
+      s.mesh.material.opacity = Math.max(0, 0.9 * (1 - Math.pow(k, 1.6)));
+      s.mesh.scale.setScalar(1 + k * 0.28);
+      if (s.spin) s.mesh.rotation.z += s.spin * dt * (1 - k);
+      s.mesh.position.y = 1.05 + k * 0.35;
       if (s.t >= s.life) {
         this.scene.remove(s.mesh);
         s.mesh.geometry.dispose();

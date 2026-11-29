@@ -1,5 +1,6 @@
 /* 플레이어 · 판타지 3D 모험가(전사) 모델 및 몬스터 */
 import * as THREE from '../vendor/three.module.min.js';
+import { tmat } from './textures.js';
 
 const mat = (color, opts = {}) => new THREE.MeshLambertMaterial({ color, ...opts });
 
@@ -38,6 +39,13 @@ function face(group, y, z, scale = 1, eyeColor = 0x23262e) {
   group.add(eL, eR, browL, browR);
 }
 
+/* 재질 있는 박스 (플레이어 장비용 — 은은한 금속/가죽 결) */
+function tbox(w, h, d, kind, color, opts = {}) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), tmat(kind, { rx: 1, ry: 1, color, ...opts }));
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+
 /* ── 검 ───────────────────────────────────── */
 export function makeWeapon(def, enh = 0) {
   const g = new THREE.Group();
@@ -47,22 +55,42 @@ export function makeWeapon(def, enh = 0) {
     emissive: new THREE.Color(def.blade).multiplyScalar(glow * 0.6),
     emissiveIntensity: 1
   });
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.085, def.len, 0.022), bladeMat);
+  // 날 — 폭이 있는 판 + 중앙 홈 + 날카로운 끝
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.095, def.len, 0.028), bladeMat);
   blade.position.y = 0.2 + def.len / 2;
   blade.castShadow = true;
-  const core = new THREE.Mesh(new THREE.BoxGeometry(0.028, def.len * 0.96, 0.03),
-    new THREE.MeshLambertMaterial({ color: 0xf2f7ff, emissive: 0x666f80, emissiveIntensity: 0.18 }));
-  core.position.y = 0.2 + def.len / 2;
-  const tip = cone(0.06, 0.16, def.blade, 4);
-  tip.position.y = 0.2 + def.len + 0.07;
+  const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.028, def.len * 0.94, 0.034),
+    new THREE.MeshLambertMaterial({ color: 0xeef4ff, emissive: 0x7a86a0, emissiveIntensity: 0.22 }));
+  fuller.position.y = 0.2 + def.len / 2;
+  const edgeL = new THREE.Mesh(new THREE.BoxGeometry(0.012, def.len * 0.98, 0.036),
+    new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xa8c0d8, emissiveIntensity: 0.3 }));
+  edgeL.position.set(-0.05, 0.2 + def.len / 2, 0);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.061, 0.18, 4), bladeMat);
+  tip.position.y = 0.2 + def.len + 0.08;
   tip.rotation.y = Math.PI / 4;
-  const guard = box(0.26, 0.05, 0.07, def.hilt);
+  // 가드 — 좌우로 뻗은 날개
+  const guard = tbox(0.3, 0.055, 0.085, 'metal', def.hilt);
   guard.position.y = 0.17;
-  const grip = cyl(0.032, 0.036, 0.26, 0x3a2a1e, 8);
+  for (const side of [-1, 1]) {
+    const wing = tbox(0.1, 0.05, 0.07, 'metal', def.hilt);
+    wing.position.set(side * 0.17, 0.2, 0);
+    wing.rotation.z = side * 0.35;
+    g.add(wing);
+  }
+  // 손잡이 (가죽 감김)
+  const grip = tbox(0.045, 0.28, 0.045, 'cloth', 0x3a2a1e);
   grip.position.y = 0.02;
-  const pommel = sph(0.045, 0xb99a55, {}, 8);
-  pommel.position.y = -0.12;
-  g.add(blade, core, tip, guard, grip, pommel);
+  for (let i = 0; i < 5; i++) {
+    const wrap = box(0.05, 0.012, 0.05, 0x6a4a30);
+    wrap.position.y = 0.1 - i * 0.05;
+    g.add(wrap);
+  }
+  const pommel = sph(0.05, 0xb99a55, {}, 8);
+  pommel.position.y = -0.14;
+  const pommelGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.028, 0),
+    new THREE.MeshLambertMaterial({ color: 0x9fe0ff, emissive: 0x4fa8d0, emissiveIntensity: 0.8 }));
+  pommelGem.position.y = -0.14;
+  g.add(blade, fuller, edgeL, tip, guard, grip, pommel, pommelGem);
   if (enh >= 5) {
     const aura = new THREE.Mesh(
       new THREE.SphereGeometry(0.26, 12, 8),
@@ -71,10 +99,18 @@ export function makeWeapon(def, enh = 0) {
     aura.position.y = def.len / 2 + 0.25;
     g.add(aura);
   }
+  // 궤적 기준점 (칼끝 · 날 시작)
+  const tipRef = new THREE.Object3D();
+  tipRef.position.y = 0.2 + def.len + 0.14;
+  const baseRef = new THREE.Object3D();
+  baseRef.position.y = 0.34;
+  g.add(tipRef, baseRef);
+  g.userData.tipRef = tipRef;
+  g.userData.baseRef = baseRef;
   return g;
 }
 
-/* ── 플레이어: 판타지 전사 (갑옷 · 망토 · 장검) ───────── */
+/* ── 플레이어: 판타지 전사 (관절 리깅 · 갑옷 · 망토) ───────── */
 export function makeHero(weaponDef) {
   const group = new THREE.Group();
   const body = new THREE.Group();
@@ -88,110 +124,163 @@ export function makeHero(weaponDef) {
   const CLOTH = 0x38455c;
   const GOLD = 0xc9a859;
 
-  // 다리 (허벅지 + 종아리 + 부츠)
+  // 다리 (엉덩이 → 무릎 → 발목) — 무릎 관절로 접힌다
   const makeLeg = (x) => {
-    const g = new THREE.Group();
-    g.position.set(x, 0.78, 0);
-    const thigh = box(0.17, 0.4, 0.19, CLOTH);
-    thigh.position.y = -0.2;
-    const shin = box(0.15, 0.34, 0.17, STEEL_D);
-    shin.position.y = -0.56;
+    const hip = new THREE.Group();
+    hip.position.set(x, 0.78, 0);
+    const thigh = tbox(0.17, 0.42, 0.19, 'cloth_blue', 0x4a5a7e);
+    thigh.position.y = -0.21;
+    const knee = tbox(0.165, 0.07, 0.19, 'metal', STEEL);
+    knee.position.set(0, -0.4, 0.02);
+    const shin = new THREE.Group();
+    shin.position.y = -0.4;
+    const shinM = tbox(0.15, 0.34, 0.17, 'metal', STEEL_D);
+    shinM.position.y = -0.17;
+    const greave = tbox(0.16, 0.2, 0.06, 'metal', STEEL);
+    greave.position.set(0, -0.16, 0.1);
     const boot = box(0.17, 0.12, 0.24, 0x2a2a30);
-    boot.position.set(0, -0.74, 0.03);
-    const knee = box(0.16, 0.07, 0.18, STEEL);
-    knee.position.set(0, -0.4, 0.06);
-    g.add(thigh, shin, boot, knee);
-    return g;
+    boot.position.set(0, -0.36, 0.03);
+    shin.add(shinM, greave, boot);
+    hip.add(thigh, knee, shin);
+    return { hip, shin };
   };
-  const legL = makeLeg(-0.13);
-  const legR = makeLeg(0.13);
+  const L = makeLeg(-0.13);
+  const R = makeLeg(0.13);
 
-  // 허리 · 몸통
-  const hips = box(0.44, 0.16, 0.28, LEATHER);
+  // 허리 · 몸통 (허리에서 상체가 비틀린다)
+  const hips = new THREE.Group();
   hips.position.y = 0.84;
+  const hipsM = tbox(0.44, 0.16, 0.28, 'cloth', 0x8a6a4a);
   const buckle = box(0.1, 0.1, 0.03, GOLD);
-  buckle.position.set(0, 0.84, 0.16);
-  const torso = box(0.5, 0.58, 0.28, STEEL);
-  torso.position.y = 1.2;
-  const chest = box(0.38, 0.32, 0.06, 0xb6c8d8);
-  chest.position.set(0, 1.28, 0.17);
-  const strap = box(0.07, 0.5, 0.03, LEATHER);
-  strap.position.set(-0.12, 1.2, 0.165);
+  buckle.position.set(0, 0, 0.16);
+  const pouch = box(0.11, 0.13, 0.08, 0x5a3e28);
+  pouch.position.set(0.22, -0.05, 0.12);
+  const beltStrap = box(0.05, 0.3, 0.03, 0x4a2f1e);
+  beltStrap.position.set(-0.18, -0.18, 0.14);
+  beltStrap.rotation.z = 0.1;
+  hips.add(hipsM, buckle, pouch, beltStrap);
+
+  const chest = new THREE.Group();
+  chest.position.y = 0.95;
+
+  const torso = tbox(0.5, 0.56, 0.28, 'metal', STEEL);
+  torso.position.y = 0.25;
+  const chestPlate = tbox(0.4, 0.32, 0.07, 'metal', 0xb8cad8);
+  chestPlate.position.set(0, 0.33, 0.17);
+  const strap = tbox(0.07, 0.52, 0.035, 'cloth', LEATHER);
+  strap.position.set(-0.12, 0.25, 0.165);
   strap.rotation.z = 0.32;
-  const collar = box(0.3, 0.08, 0.2, STEEL_D);
-  collar.position.y = 1.5;
+  const collar = tbox(0.3, 0.08, 0.2, 'metal', STEEL_D);
+  collar.position.y = 0.55;
+  // 타바드 (허리 천)
+  const tabard = tbox(0.34, 0.44, 0.04, 'cloth_blue', 0x5a6f9a);
+  tabard.position.set(0, -0.02, 0.19);
+  const tabardTrim = tbox(0.36, 0.05, 0.05, 'metal', GOLD);
+  tabardTrim.position.set(0, -0.24, 0.2);
+  const emblem = new THREE.Mesh(new THREE.CircleGeometry(0.075, 14),
+    new THREE.MeshLambertMaterial({ color: GOLD, emissive: 0x4a3410, emissiveIntensity: 0.4 }));
+  emblem.position.set(0, 0.05, 0.215);
 
   // 어깨 갑옷
-  const pauldronL = box(0.22, 0.12, 0.26, STEEL);
-  pauldronL.position.set(-0.33, 1.47, 0);
-  pauldronL.rotation.z = 0.16;
-  const pauldronR = pauldronL.clone();
-  pauldronR.position.x = 0.33;
-  pauldronR.rotation.z = -0.16;
-  const studL = sph(0.035, GOLD, {}, 6);
-  studL.position.set(-0.36, 1.52, 0.11);
-  const studR = studL.clone(); studR.position.x = 0.36;
+  const makePauldron = (side) => {
+    const g = new THREE.Group();
+    const p1 = tbox(0.24, 0.12, 0.27, 'metal', STEEL);
+    p1.rotation.z = side * 0.18;
+    const p2 = tbox(0.22, 0.08, 0.25, 'metal', 0x8a9aa8);
+    p2.position.set(side * 0.02, -0.1, 0);
+    p2.rotation.z = side * 0.26;
+    const stud = sph(0.035, GOLD, {}, 6);
+    stud.position.set(side * 0.04, 0.04, 0.11);
+    g.add(p1, p2, stud);
+    return g;
+  };
+  const pauldronL = makePauldron(-1);
+  pauldronL.position.set(-0.33, 0.52, 0);
+  const pauldronR = makePauldron(1);
+  pauldronR.position.set(0.33, 0.52, 0);
 
   // 머리
   const head = new THREE.Group();
-  head.position.y = 1.68;
+  head.position.y = 0.73;
   const skull = box(0.28, 0.3, 0.27, SKIN);
   const jaw = box(0.24, 0.08, 0.24, SKIN);
   jaw.position.set(0, -0.17, 0.01);
   const hairTop = box(0.31, 0.1, 0.3, HAIR);
   hairTop.position.y = 0.18;
-  const hairBack = box(0.3, 0.24, 0.1, HAIR);
-  hairBack.position.set(0, 0.02, -0.17);
-  const hairSideL = box(0.05, 0.18, 0.26, HAIR);
-  hairSideL.position.set(-0.15, 0.06, -0.02);
+  const hairBack = box(0.3, 0.26, 0.1, HAIR);
+  hairBack.position.set(0, 0.0, -0.17);
+  const hairSideL = box(0.05, 0.2, 0.26, HAIR);
+  hairSideL.position.set(-0.15, 0.04, -0.02);
   const hairSideR = hairSideL.clone(); hairSideR.position.x = 0.15;
-  const nose = box(0.05, 0.06, 0.05, 0xd8b28c);
-  nose.position.set(0, -0.02, 0.15);
-  head.add(skull, jaw, hairTop, hairBack, hairSideL, hairSideR, nose);
+  const noseM = box(0.05, 0.06, 0.05, 0xd8b28c);
+  noseM.position.set(0, -0.02, 0.15);
+  head.add(skull, jaw, hairTop, hairBack, hairSideL, hairSideR, noseM);
   face(head, 0.02, 0.14, 1.0);
   // 목
-  const neck = cyl(0.06, 0.07, 0.1, SKIN, 8);
-  neck.position.y = 1.5;
+  const neck = cyl(0.06, 0.07, 0.12, SKIN, 8);
+  neck.position.y = 0.57;
 
-  // 팔 (어깨 → 팔꿈치 → 손)
+  // 팔 (어깨 → 팔꿈치 → 손) — 팔꿈치 관절
   const makeArm = (x, right) => {
-    const g = new THREE.Group();
-    g.position.set(x, 1.44, 0);
-    const upper = box(0.13, 0.32, 0.13, right ? STEEL : 0x8a9aab);
+    const shoulder = new THREE.Group();
+    shoulder.position.set(x, 0.49, 0);
+    const upper = tbox(0.13, 0.32, 0.13, 'metal', right ? STEEL : 0x8a9aab);
     upper.position.y = -0.17;
-    const elbow = box(0.12, 0.22, 0.12, STEEL_D);
-    elbow.position.y = -0.42;
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.34;
+    const fore = tbox(0.12, 0.24, 0.12, 'metal', STEEL_D);
+    fore.position.y = -0.12;
+    const bracer = tbox(0.13, 0.12, 0.13, 'metal', 0x8a9aa8);
+    bracer.position.set(0, -0.16, 0.01);
     const hand = box(0.1, 0.1, 0.11, 0x3a2a20);
-    hand.position.y = -0.58;
-    g.add(upper, elbow, hand);
-    return g;
+    hand.position.y = -0.28;
+    elbow.add(fore, bracer, hand);
+    shoulder.add(upper, elbow);
+    return { shoulder, elbow, hand };
   };
-  const armL = makeArm(-0.33, false);
-  const armR = makeArm(0.33, true);
+  const AL = makeArm(-0.33, false);
+  const AR = makeArm(0.33, true);
 
   // 장검(오른손)
   const handSocket = new THREE.Group();
-  handSocket.position.set(0, -0.58, 0.02);
+  handSocket.position.set(0, -0.28, 0.02);
   const weapon = makeWeapon(weaponDef);
   weapon.rotation.set(2.28, 0, -0.1);
   handSocket.add(weapon);
-  armR.add(handSocket);
+  AR.elbow.add(handSocket);
 
-  // 망토 (어깨에서 등 뒤로)
+  // 망토 — 3마디로 흔들림
   const cape = new THREE.Group();
-  const capeMain = box(0.5, 0.92, 0.04, 0x2b3550);
-  capeMain.position.y = -0.46;
-  const capeTrim = box(0.52, 0.06, 0.05, GOLD);
-  capeTrim.position.y = -0.9;
+  cape.position.set(0, 0.52, -0.18);
+  cape.rotation.x = 0.12;
+  const cape1 = tbox(0.46, 0.3, 0.03, 'cloth_blue', 0x5a6f9a);
+  cape1.position.y = -0.15;
+  const capeJoint2 = new THREE.Group();
+  capeJoint2.position.y = -0.3;
+  const cape2 = tbox(0.5, 0.3, 0.03, 'cloth_blue', 0x4f6390);
+  cape2.position.y = -0.15;
+  const capeJoint3 = new THREE.Group();
+  capeJoint3.position.y = -0.3;
+  const cape3 = tbox(0.54, 0.28, 0.03, 'cloth_blue', 0x465a86);
+  cape3.position.y = -0.14;
+  const capeTrim = tbox(0.55, 0.04, 0.04, 'metal', GOLD);
+  capeTrim.position.y = -0.27;
   const clasp = box(0.14, 0.08, 0.06, GOLD);
-  clasp.position.set(-0.16, 0.02, 0);
-  cape.add(capeMain, capeTrim, clasp);
-  cape.position.set(0, 1.44, -0.17);
-  cape.rotation.x = 0.1;
+  clasp.position.set(-0.16, 0.02, 0.02);
+  capeJoint3.add(cape3, capeTrim);
+  capeJoint2.add(cape2, capeJoint3);
+  cape.add(cape1, capeJoint2, clasp);
 
-  body.add(legL, legR, hips, buckle, torso, chest, strap, collar, pauldronL, pauldronR, studL, studR, neck, head, armL, armR, cape);
+  chest.add(torso, chestPlate, strap, collar, tabard, tabardTrim, emblem, pauldronL, pauldronR, neck, head, AL.shoulder, AR.shoulder, cape);
+  body.add(hips, L.hip, R.hip, chest);
 
-  const parts = { body, head, armL, armR, legL, legR, hand: handSocket, weapon, cape, torso };
+  const parts = {
+    body, head, armL: AL.shoulder, armR: AR.shoulder,
+    foreArmL: AL.elbow, foreArmR: AR.elbow,
+    legL: L.hip, legR: R.hip, shinL: L.shin, shinR: R.shin,
+    hand: handSocket, weapon, cape, cape2: capeJoint2, cape3: capeJoint3,
+    torso: chest, hips
+  };
   group.userData.parts = parts;
   group.userData.kind = 'hero';
   group.userData.height = 1.9;

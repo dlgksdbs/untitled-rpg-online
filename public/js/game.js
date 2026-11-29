@@ -8,7 +8,8 @@ import {
   STATS, DAILY_REWARD, DASH_UPGRADE_COST, DASH_UPGRADE, salvageWeapon, RECOMBINE_COST, STARTER_SKILLS
 } from './data.js';
 import { makeHero, setHeroWeapon, makeMonster, makeNpc, sph } from './actors.js';
-import { buildZone, makeClouds, updateClouds, updateAmbient } from './world.js';
+import { buildZone, makeClouds, updateClouds, updateAmbient, updateWorldFX } from './world.js';
+import { updateTextures, setAnisotropy } from './textures.js';
 import { FX } from './fx.js';
 import { Nameplates } from './plates.js';
 import { audio } from './audio.js';
@@ -19,6 +20,10 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const rand = (a, b) => a + Math.random() * (b - a);
 const ri = (a, b) => Math.floor(rand(a, b + 1));
+const _v1 = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _vDesired = new THREE.Vector3();
+
 const kstDate = () => {
   const d = new Date(Date.now() + 9 * 3600 * 1000);
   return d.toISOString().slice(0, 10);
@@ -62,12 +67,15 @@ export class Game {
     this.cameraYaw = Math.PI;
     this.cameraPitch = 0.16;
     this.cameraDist = 15.5;
+    this.castT = 0;
+    this.look = { yaw: 0, pitch: 0 };
+    this.camPivot = null;
     this.cameraPos = new THREE.Vector3();
     this.camTarget = new THREE.Vector3();
     this.tipsShown = {};
     this.market = { listings: [], mine: [], online: [], connected: false, busy: false };
     this.facLabels = [];
-    this.dashConfig = { cd: 1.9, dur: 0.30, speed: 42, iframes: 0.55 };
+    this.dashConfig = { cd: 0, dur: 0.30, speed: 42, iframes: 0.55, mana: 4 };
   }
 
   defaultState() {
@@ -79,7 +87,7 @@ export class Game {
       gold: 150,
       stats: { hp: 0, atk: 0, def: 0, mp: 0 },
       hp: 138,
-      mp: 65,
+      mp: 100,
       weapon: 'wood',
       owned: ['wood'],
       qual: { wood: 100 },
@@ -114,7 +122,7 @@ export class Game {
     return Math.round(weaponAtk(this.weaponDef, this.enh, this.quality) + s.level * 1.2 + s.stats.atk * 3);
   }
   get maxHp() { const s = this.state; return Math.round(120 + s.level * 16 + s.stats.hp * 18); }
-  get maxMp() { const s = this.state; return Math.round(60 + s.level * 5 + s.stats.mp * 8); }
+  get maxMp() { const s = this.state; return Math.round(100 + (s.level - 1) * 5 + s.stats.mp * 8); }
   get def() { const s = this.state; return 5 + s.level * 1.5 + s.stats.def * 2; }
   get speed() { return 10.5 * (this.buffs.speedT > 0 ? 1.55 : 1) * (this.debuffs.slowT > 0 ? 0.58 : 1); }
   get crit() { return 0.05; }
@@ -129,6 +137,24 @@ export class Game {
     this.fx = new FX(this.scene, this.camera, this.layer);
     this.plates = new Nameplates(document.getElementById('plateLayer'), this.camera);
     this.hero = makeHero(this.weaponDef);
+    // 접지 그림자 — 실시간 그림자 없이도 캐릭터가 땅에 붙어 보이게
+    {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const g2 = c.getContext('2d');
+      const gr = g2.createRadialGradient(32, 32, 2, 32, 32, 31);
+      gr.addColorStop(0, 'rgba(0,0,0,0.55)');
+      gr.addColorStop(0.6, 'rgba(0,0,0,0.28)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64);
+      const tex2 = new THREE.CanvasTexture(c);
+      this.blobShadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.2, 1.5),
+        new THREE.MeshBasicMaterial({ map: tex2, transparent: true, opacity: 0.85, depthWrite: false })
+      );
+      this.blobShadow.rotation.x = -Math.PI / 2;
+      this.blobShadow.renderOrder = 2;
+      this.scene.add(this.blobShadow);
+    }
     this.hero.position.set(3, 0, 16);
     this.scene.add(this.hero);
     this.playerPos = this.hero.position;
@@ -354,11 +380,12 @@ export class Game {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = false;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    setAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.14;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xbfe5ff);
@@ -373,13 +400,13 @@ export class Game {
     this.scene.add(this.ambientLight);
     const sun = new THREE.DirectionalLight(0xfff2d0, 1.85);
     sun.position.set(18, 26, 12);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -48;
-    sun.shadow.camera.right = 48;
-    sun.shadow.camera.top = 48;
-    sun.shadow.camera.bottom = -48;
-    sun.shadow.camera.far = 140;
+    sun.castShadow = false;   // 소프트웨어/저사양 렌더러에서도 안정적이도록 실시간 그림자 대신 접지 그림자 사용
+    sun.shadow.mapSize.set(512, 512);
+    sun.shadow.camera.left = -26;
+    sun.shadow.camera.right = 26;
+    sun.shadow.camera.top = 26;
+    sun.shadow.camera.bottom = -26;
+    sun.shadow.camera.far = 90;
     sun.shadow.bias = -0.0008;
     this.sun = sun;
     this.scene.add(sun);
@@ -504,7 +531,8 @@ export class Game {
           if (o.geometry) o.geometry.dispose();
           if (o.material) {
             const ms = Array.isArray(o.material) ? o.material : [o.material];
-            ms.forEach((m) => m.dispose());
+            // 캐시해 재사용하는 재질(다른 구역과 공유)은 지우지 않는다
+            ms.forEach((m) => { if (!(m.userData && m.userData.shared)) m.dispose(); });
           }
         });
       }
@@ -543,7 +571,7 @@ export class Game {
         luna: [1.0, 1.9, 0xfff1d6], goblin: [0.95, 1.7, 0xfff1d6],
         cave: [1.0, 0.7, 0xa8c8e8], desert: [1.05, 2.0, 0xffe2b0],
         lava: [0.9, 1.3, 0xffb48a], maple: [0.95, 1.7, 0xffe6e8],
-        dojo: [0.9, 1.4, 0xffc8c8], glacier: [1.05, 1.6, 0xe8f4ff],
+        dojo: [1.02, 1.65, 0xffc8c8], glacier: [1.05, 1.6, 0xe8f4ff],
         edge: [1.05, 1.7, 0xe8f4ff], winter1: [1.05, 1.7, 0xe8f4ff],
         winter2: [1.05, 1.8, 0xfff4d8], winter3: [1.0, 1.9, 0xfff6d0],
         abyss: [0.8, 1.0, 0xff9a7a]
@@ -551,8 +579,8 @@ export class Game {
       this.hemi.intensity = lightCfg[0];
       this.sun.intensity = lightCfg[1];
       this.sun.color.setHex(lightCfg[2]);
-      this.ambientLight.intensity = ['cave', 'abyss'].includes(zoneId) ? 0.9 : 0.3;
-      this.ambientLight.color.setHex(['cave', 'abyss'].includes(zoneId) ? 0x6f88a8 : 0x2a3446);
+      this.ambientLight.intensity = ['cave', 'abyss'].includes(zoneId) ? 1.25 : 0.3;
+      this.ambientLight.color.setHex(['cave', 'abyss'].includes(zoneId) ? 0x8fa8c8 : 0x2a3446);
       this.camera.far = ['cave', 'abyss'].includes(zoneId) ? 260 : 340;
       this.camera.updateProjectionMatrix();
 
@@ -745,6 +773,10 @@ export class Game {
     this.updateTelegraphs(dt);
     this.updateFields(dt);
     this.updateCamera(dt);
+    if (this.blobShadow) {
+      const p = this.hero.position;
+      this.blobShadow.position.set(p.x, 0.045, p.z);
+    }
     this.plates.update(this.monsters, this.boss, this.hero, this.state.name, this.state.level);
     this.updateAmbientWorld(dt);
     this.updateFacilityLabels();
@@ -811,13 +843,8 @@ export class Game {
   updateAmbientWorld(dt) {
     updateClouds(this.clouds, dt);
     updateAmbient(this.ambient, dt, this.time);
-    if (this.zoneGroup) {
-      this.zoneGroup.traverse((o) => {
-        if (o.userData && o.userData.flame) {
-          o.userData.flame.scale.y = 1.4 + Math.sin(this.time * 8) * 0.15;
-        }
-      });
-    }
+    updateWorldFX(dt, this.time);
+    updateTextures(dt);
     if (this.npcs) this.npcs.forEach((n) => { if (n.mark) n.mark.position.y = 2.35 + Math.sin(this.time * 2) * 0.12; });
     if (this.boss && this.boss.mechanic === 'winterGuardian' && !this.boss.dead) {
       const core = this.boss.mesh.userData.parts && this.boss.mesh.userData.parts.core;
@@ -904,100 +931,191 @@ export class Game {
   }
 
   animateHero(dt) {
-    const parts = this.hero.userData.parts;
+    const p = this.hero.userData.parts;
     const w = this.walking || 0;
     const t = this.time;
-    const run = w * w;
-    this.walkPhase += dt * (4.6 + w * 5.6);
+    const run = Math.max(0, (w - 0.55) / 0.45);
+    const idle = 1 - Math.min(1, w);
+    const to = (obj, key, target, speed = 16) => { obj[key] = lerp(obj[key], target, Math.min(1, dt * speed)); };
+
+    this.walkPhase += dt * (4.6 + w * 5.4 + run * 1.6);
     const ph = this.walkPhase;
-    const step = Math.sin(ph);
-    const step2 = Math.sin(ph * 2);
-    const breathe = Math.sin(t * 1.6) * 0.012;
-    const ease = Math.min(1, dt * 12);
-    const to = (obj, prop, target) => { obj[prop] = lerp(obj[prop], target, ease); };
+    const s1 = Math.sin(ph), c1 = Math.cos(ph), s2 = Math.sin(ph * 2);
+    const breathe = Math.sin(t * (this.inCombat ? 2.6 : 1.5)) * (this.inCombat ? 0.006 : 0.011);
 
-    to(parts.legL.rotation, 'x', step * 0.72 * w + run * 0.08);
-    to(parts.legR.rotation, 'x', -step * 0.72 * w - run * 0.08);
-    to(parts.legL.rotation, 'z', 0.03 + step2 * 0.03 * w);
-    to(parts.legR.rotation, 'z', -0.03 - step2 * 0.03 * w);
-    to(parts.armL.rotation, 'x', -step * 0.62 * w - 0.06 + Math.sin(t * 1.6 + 0.8) * 0.025);
-    to(parts.armL.rotation, 'z', 0.08 + w * 0.05);
-    to(parts.armR.rotation, 'x', step * 0.2 * w - 0.16);
-    to(parts.armR.rotation, 'z', 0.05 + Math.sin(t * 1.4) * 0.02);
-    to(parts.torso.rotation, 'y', -step * 0.13 * w);
-    to(parts.torso.rotation, 'z', step * 0.05 * w);
-    to(parts.torso.rotation, 'x', 0);
-    to(parts.body.rotation, 'y', step * 0.05 * w);
-    to(parts.body.rotation, 'x', 0);
-    to(parts.body.rotation, 'z', 0);
-    to(parts.head.rotation, 'y', -step * 0.05 * w + Math.sin(t * 0.55) * 0.07 * (1 - w));
-    to(parts.head.rotation, 'x', -w * 0.05);
-    parts.body.position.y = Math.abs(Math.cos(ph)) * 0.055 * w + breathe;
-    parts.cape.rotation.x = 0.12 + w * 0.32 + Math.sin(t * 2.6 + 0.5) * 0.05;
-    parts.cape.rotation.z = Math.sin(t * 1.9 + 0.3) * 0.05 + step * 0.04 * w;
+    // 몸을 돌릴 때의 관성 기울기
+    let dyaw = this.heroYaw - (this._prevHeroYaw === undefined ? this.heroYaw : this._prevHeroYaw);
+    dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+    this._prevHeroYaw = this.heroYaw;
+    const turnTarget = clamp((dt > 0 ? dyaw / dt : 0) * 0.045, -0.28, 0.28);
+    this._turn = lerp(this._turn || 0, turnTarget, Math.min(1, dt * 7));
 
+    const legPhase = Math.min(1, w * 1.25);
+    const stride = 0.66 + run * 0.3;
+    // 다리 — 앞으로 내디딜 때 무릎을 펴고, 뒤로 밀 때 접는다
+    to(p.legL.rotation, 'x', -s1 * stride * legPhase - run * 0.05, 18);
+    to(p.legR.rotation, 'x', s1 * stride * legPhase - run * 0.05, 18);
+    to(p.legL.rotation, 'z', -0.035 - run * 0.02, 12);
+    to(p.legR.rotation, 'z', 0.035 + run * 0.02, 12);
+    to(p.shinL.rotation, 'x', Math.max(0, -s1) * (0.9 + run * 0.5) * legPhase + 0.05 * legPhase, 22);
+    to(p.shinR.rotation, 'x', Math.max(0, s1) * (0.9 + run * 0.5) * legPhase + 0.05 * legPhase, 22);
+    to(p.legL.rotation, 'y', -0.03 * idle, 8);
+    to(p.legR.rotation, 'y', 0.03 * idle, 8);
+
+    // 팔 — 반대쪽 다리와 엇갈리게, 팔꿈치도 함께
+    to(p.armL.rotation, 'x', s1 * (0.52 + run * 0.25) * legPhase - 0.05 - idle * 0.03, 16);
+    to(p.armL.rotation, 'z', 0.09 + w * 0.06 + idle * Math.sin(t * 1.3) * 0.01, 10);
+    to(p.armL.rotation, 'y', -0.06 - w * 0.04, 10);
+    to(p.foreArmL.rotation, 'x', -0.28 - 0.26 * w - Math.max(0, -s1) * 0.2 * legPhase, 16);
+    to(p.armR.rotation, 'x', -s1 * (0.24 + run * 0.14) * legPhase - 0.14, 14);
+    to(p.armR.rotation, 'z', 0.06 + Math.sin(t * 1.4) * 0.015, 10);
+    to(p.armR.rotation, 'y', 0.05, 10);
+    to(p.foreArmR.rotation, 'x', -0.32 - 0.18 * w, 14);
+
+    // 몸통 · 허리 · 머리
+    to(p.torso.rotation, 'y', -s1 * 0.15 * legPhase + this._turn * 0.4, 14);
+    to(p.torso.rotation, 'x', (0.025 + run * 0.13) * legPhase, 12);
+    to(p.torso.rotation, 'z', s2 * 0.028 * legPhase, 12);
+    to(p.body.rotation, 'y', s1 * 0.05 * w, 12);
+    to(p.body.rotation, 'x', run * 0.05, 10);
+    to(p.body.rotation, 'z', -this._turn * 0.55, 10);
+    to(p.head.rotation, 'y', -s1 * 0.045 * w - this._turn * 0.3 + idle * Math.sin(t * 0.5) * 0.09, 10);
+    to(p.head.rotation, 'x', -0.02 - w * 0.04 + idle * Math.sin(t * 0.7) * 0.02, 10);
+    to(p.hips.rotation, 'z', s1 * 0.03 * w, 10);
+
+    // 망토 — 마디별로 시차를 두고 흔들린다
+    const swish = 0.08 + w * 0.2 + run * 0.14;
+    to(p.cape.rotation, 'x', swish + Math.sin(t * 3.4) * (0.03 + w * 0.05), 10);
+    to(p.cape.rotation, 'z', Math.sin(t * 1.7) * 0.03 + this._turn * 1.1, 8);
+    to(p.cape2.rotation, 'x', 0.02 + w * 0.13 + Math.sin(t * 3.4 - 0.7) * (0.04 + w * 0.07), 9);
+    to(p.cape2.rotation, 'z', Math.sin(t * 1.5 - 0.4) * 0.05 + this._turn * 0.8, 7);
+    to(p.cape3.rotation, 'x', 0.01 + w * 0.1 + Math.sin(t * 3.4 - 1.4) * (0.05 + w * 0.09), 8);
+    to(p.cape3.rotation, 'z', Math.sin(t * 1.3 - 0.8) * 0.07 + this._turn * 0.6, 6);
+
+    // 걷기 · 달리기 상하 진동
+    p.body.position.y = Math.abs(c1) * 0.055 * w + breathe * idle;
+    p.body.position.z = lerp(p.body.position.z, 0, Math.min(1, dt * 12));
+
+    // ── 3연타: 가로 → 대각 → 내려찍기 ─────────────────
     if (this.attackAnim > 0) {
       const k = Math.min(1, 1 - this.attackAnim / this.attackDur);
-      const e = Math.sin(k * Math.PI);
-      const wind = Math.sin(Math.min(1, k * 2.6) * Math.PI * 0.5);
       const idx = this.attackStage || 0;
-      const aR = parts.armR.rotation, tR = parts.torso.rotation;
+      const wind = Math.min(1, k / 0.3);
+      const snap = Math.min(1, Math.max(0, (k - 0.24) / 0.34));
+      const settle = Math.min(1, Math.max(0, (k - 0.58) / 0.42));
+      const e = Math.sin(Math.min(1, k * 1.05) * Math.PI);
+      const ease = 1 - Math.pow(1 - snap, 3);
+      const back = ease * (1 - settle * 0.55);
+      const aR = p.armR.rotation, tR = p.torso.rotation, fR = p.foreArmR.rotation;
       if (idx === 0) {
-        aR.x = -0.5 - e * 1.15;
-        aR.z = -0.55 + e * 1.5;
-        tR.y = -0.22 + e * 0.66;
-        tR.z = -0.06 + e * 0.12;
-        parts.armL.rotation.x = -0.15 - e * 0.5;
-        parts.legL.rotation.x = 0.18 * e;
-        parts.legR.rotation.x = -0.22 * e;
+        // 오른쪽 위 → 왼쪽 아래 가로 베기
+        aR.x = -0.5 - wind * 1.15 + ease * 2.15;
+        aR.z = -0.5 + wind * 0.35 + ease * 1.35;
+        aR.y = -0.55 + ease * 1.05;
+        fR.x = -0.5 - wind * 0.55 + ease * 0.25;
+        tR.y = -0.38 * wind + 0.85 * back;
+        tR.z = -0.12 * wind + 0.16 * back;
+        p.armL.rotation.x = -0.2 - e * 0.55;
+        p.armL.rotation.z = 0.2 + e * 0.3;
+        p.body.rotation.y = -0.14 * wind + 0.3 * back;
+        p.legL.rotation.x = -0.18 * e;
+        p.legR.rotation.x = 0.22 * e;
       } else if (idx === 1) {
-        aR.x = -1.55 + e * 1.5;
-        aR.z = 0.6 - e * 1.15;
-        tR.y = 0.24 - e * 0.55;
-        tR.z = 0.08 - e * 0.12;
-        parts.armL.rotation.x = -0.5 - e * 0.35;
-        parts.legL.rotation.x = -0.2 * e;
-        parts.legR.rotation.x = 0.24 * e;
+        // 왼쪽 아래 → 오른쪽 위로 올려 베기
+        aR.x = -1.5 + wind * 1.25 - ease * 0.55;
+        aR.z = 0.55 - wind * 1.1 + ease * 0.35;
+        aR.y = 0.35 - ease * 0.9;
+        fR.x = -0.65 + ease * 0.5;
+        tR.y = 0.28 * wind - 0.95 * back;
+        tR.z = 0.12 * wind - 0.2 * back;
+        p.armL.rotation.x = -0.35 - wind * 0.5 + ease * 0.4;
+        p.body.rotation.y = 0.12 * wind - 0.26 * back;
+        p.body.rotation.z = -0.06 * e;
+        p.legL.rotation.x = 0.2 * e;
+        p.legR.rotation.x = -0.24 * e;
       } else {
-        aR.x = -3.05 * wind + Math.pow(e, 1.6) * 3.25;
+        // 머리 위 → 정면 내려찍기
+        aR.x = -3.05 * wind + Math.pow(ease, 1.4) * 3.3;
         aR.z = -0.1;
-        tR.x = -0.2 * wind + e * 0.36;
-        tR.y = -e * 0.12;
-        tR.z = 0;
-        parts.armL.rotation.x = -0.9 * wind + e * 0.55;
-        parts.body.rotation.x = -0.06 + e * 0.22;
-        parts.legL.rotation.x = 0.3 * e;
-        parts.legR.rotation.x = -0.34 * e;
+        aR.y = 0;
+        fR.x = -0.3 - wind * 0.5 + ease * 0.55;
+        tR.x = -0.22 * wind + ease * 0.5;
+        tR.y = -ease * 0.12;
+        p.armL.rotation.x = -0.95 * wind + ease * 0.65;
+        p.armL.rotation.z = 0.3 * wind;
+        p.body.rotation.x = -0.1 * wind + ease * 0.3;
+        p.body.position.y -= ease * 0.12;
+        p.body.position.z = 0.18 * Math.sin(k * Math.PI);
+        p.legL.rotation.x = 0.34 * e;
+        p.legR.rotation.x = -0.38 * e;
+        p.shinL.rotation.x = 0.3 * e;
+        p.shinR.rotation.x = 0.22 * e;
+        p.cape.rotation.x = swish + wind * 0.25;
       }
+      // 칼끝 궤적
+      this.hero.updateMatrixWorld(true);
+      const tipV = _v1.set(0, this.weaponDef.len + 0.36, 0);
+      const baseV = _v2.set(0, 0.42, 0);
+      p.weapon.localToWorld(tipV);
+      p.weapon.localToWorld(baseV);
+      this.fx.trail.push(baseV, tipV, 0.5 + 0.5 * e);
     }
 
+    // ── 스킬 시전 자세 ──────────────────────────────
+    if (this.castT > 0) {
+      this.castT = Math.max(0, this.castT - dt);
+      const c = Math.min(1, this.castT / 0.42);
+      const rise = Math.sin(c * Math.PI);
+      p.armL.rotation.x = -1.1 - rise * 0.9;
+      p.armL.rotation.z = 0.5 + rise * 0.5;
+      p.foreArmL.rotation.x = -0.5 - rise * 0.6;
+      p.armR.rotation.x = -0.6 - rise * 0.4;
+      p.torso.rotation.x = -0.1 - rise * 0.12;
+      p.head.rotation.x = -0.1 - rise * 0.15;
+      p.cape.rotation.x = swish + rise * 0.3;
+    }
+
+    // ── 대시 ───────────────────────────────────────
     if (this.dashT > 0) {
       const d = Math.min(1, this.dashT / this.dashConfig.dur);
-      parts.body.rotation.x = -0.42 * d;
-      parts.armL.rotation.x = 1.1 * d;
-      parts.armR.rotation.x = 0.9 * d;
-      parts.legL.rotation.x = 0.6 * d;
-      parts.legR.rotation.x = -0.5 * d;
-      parts.cape.rotation.x = 0.12 + d * 0.7;
+      p.body.rotation.x = 0.5 * d;
+      p.body.position.y -= 0.1 * d;
+      p.armL.rotation.x = 1.0 * d;
+      p.armR.rotation.x = 0.85 * d;
+      p.armR.rotation.z = -0.3 * d;
+      p.foreArmR.rotation.x = -0.15;
+      p.legL.rotation.x = 0.8 * d;
+      p.legR.rotation.x = -0.7 * d;
+      p.shinL.rotation.x = 0.9 * d;
+      p.shinR.rotation.x = 0.5 * d;
+      p.cape.rotation.x = 0.12 + d * 0.55;
+      p.cape2.rotation.x = 0.06 + d * 0.35;
+      p.cape3.rotation.x = 0.03 + d * 0.25;
     }
 
+    // ── 피격 ───────────────────────────────────────
     if (this.hurtT > 0) {
       const h = this.hurtT / 0.3;
-      parts.body.rotation.z = Math.sin(this.hurtT * 42) * 0.1 * h;
-      parts.torso.rotation.x = 0.18 * h;
-      parts.head.rotation.x = 0.22 * h;
+      p.body.rotation.z = Math.sin(this.hurtT * 42) * 0.1 * h;
+      p.torso.rotation.x = 0.18 * h;
+      p.head.rotation.x = 0.22 * h;
+      p.armL.rotation.x = 0.3 * h;
+      p.armR.rotation.x = 0.25 * h;
     }
 
+    // ── 쓰러짐 ─────────────────────────────────────
     if (this.heroDown > 0) {
       this.heroDown = Math.max(0, this.heroDown - dt);
       const fall = 1 - this.heroDown / 0.7;
       this.hero.rotation.z = Math.min(1.45, fall * 2.2);
-      parts.body.position.y = -Math.min(0.75, fall * 1.1);
-      parts.legL.rotation.x = 0.5 * fall;
-      parts.legR.rotation.x = -0.35 * fall;
+      p.body.position.y = -Math.min(0.75, fall * 1.1);
+      p.legL.rotation.x = 0.5 * fall;
+      p.legR.rotation.x = -0.35 * fall;
+      p.armL.rotation.z = 0.5 * fall;
+      p.armR.rotation.z = -0.4 * fall;
     } else if (this.hero.rotation.z !== 0) {
       this.hero.rotation.z = lerp(this.hero.rotation.z, 0, Math.min(1, dt * 8));
-      parts.body.position.y = lerp(parts.body.position.y, 0, Math.min(1, dt * 8));
+      p.body.position.y = lerp(p.body.position.y, 0, Math.min(1, dt * 8));
     }
   }
 
@@ -1111,7 +1229,18 @@ export class Game {
         const k = m.hitT / 0.18;
         mesh.position.x += Math.sin(m.hitT * 90) * 0.012 * k;
       }
-      if (parts.body) {
+      // 피격 경직 — 맞은 순간 몸이 젖혀지고 머리가 튕긴다
+      if (m.flinch > 0) {
+        m.flinch = Math.max(0, m.flinch - dt);
+        const f = m.flinch / 0.26;
+        if (parts.body) {
+          parts.body.rotation.x = -0.3 * f;
+          parts.body.rotation.z = Math.sin(this.time * 60) * 0.05 * f;
+        }
+        if (parts.head) parts.head.rotation.x = -0.28 * f;
+        mesh.position.y += 0.05 * f;
+      } else if (parts.body) {
+        parts.body.rotation.x = lerp(parts.body.rotation.x, 0, Math.min(1, dt * 8));
         parts.body.rotation.z = Math.sin(m.bob * 1.6) * 0.06;
       }
       const chase = m.state === 'chase';
@@ -1121,10 +1250,20 @@ export class Game {
       if (parts.legR) parts.legR.rotation.x = -sw;
       if (parts.armL) parts.armL.rotation.x = -sw * 0.8;
       if (m.attackAnim > 0) {
+        const k = 1 - m.attackAnim / 0.4;
         if (parts.armR) {
-          const sweep = Math.sin((1 - m.attackAnim / 0.4) * Math.PI);
-          parts.armR.rotation.x = -1.6 + sweep * 2.2;
-          parts.armR.rotation.z = 0.1 + sweep * 0.5;
+          if (k < 0.32) {
+            // 예비동작 — 팔을 뒤로 크게 젖힌다
+            const w = k / 0.32;
+            parts.armR.rotation.x = -0.3 - w * 1.9;
+            parts.armR.rotation.z = 0.1 + w * 0.45;
+            if (parts.body) parts.body.rotation.y = w * 0.25;
+          } else {
+            const sweep = Math.sin(((k - 0.32) / 0.68) * Math.PI);
+            parts.armR.rotation.x = -2.2 + sweep * 2.9;
+            parts.armR.rotation.z = 0.55 - sweep * 0.7;
+            if (parts.body) parts.body.rotation.y = 0.25 * (1 - sweep);
+          }
         }
         if (parts.head) parts.head.rotation.x = 0.12;
       } else {
@@ -1636,6 +1775,7 @@ export class Game {
     this.attackAnim = this.attackDur;
     this.combo = (this.combo + 1) % 3;
     this.attackStage = this.combo;
+    if (this.fx && this.fx.trail) this.fx.trail.setColor(this.combo === 2 ? 0xffe6a8 : 0xfff4dc);
     audio.sfx('swing');
 
     const yaw = this.heroYaw;
@@ -1730,7 +1870,9 @@ export class Game {
     if (!opts.silent) {
       this.fx.damage(pos, dmg, crit ? 'crit' : opts.kind === 'player' ? 'player' : 'normal');
       this.fx.burst(pos, crit ? 0xfff0a8 : (opts.color || 0xffd6e4), crit ? 16 : 9, 3.2, 0.9, 7);
+      this.fx.impact(pos, crit ? 0xfff0b0 : 0xffe6c8, crit ? 1.4 : 0.85);
       this.fx.hitFlash(m.mesh, 0xffffff, 0.12);
+      m.flinch = 0.26;
       audio.sfx(crit ? 'crit' : 'hit');
       this.hitStop = Math.max(this.hitStop, crit ? 0.06 : 0.03);
       this.shake = Math.max(this.shake, crit ? 0.32 : 0.12);
@@ -1884,7 +2026,15 @@ export class Game {
   }
 
   dash() {
-    if (!this.canAct() || this.cd.dash > 0 || this.dashT > 0) return;
+    if (!this.canAct()) return;
+    const cost = this.dashConfig.mana || 0;
+    // 대시는 쿨타임이 없다 — 마나만 있으면 바로 이어서 쓸 수 있다
+    if (this.state.mp < cost) {
+      this.ui.toast('마나가 부족해요 💧', 'warn', 1100);
+      audio.sfx('fail');
+      return;
+    }
+    this.state.mp -= cost;
     const mx = this.joystick && this.joystick.active ? this.joystick.dx : 0;
     const mz = this.joystick && this.joystick.active ? this.joystick.dy : 0;
     let dir;
@@ -1898,10 +2048,10 @@ export class Game {
     this.dashDir = dir;
     this.dashT = this.dashConfig.dur;
     this.invuln = this.dashConfig.iframes;
-    this.cd.dash = this.dashConfig.cd;
     this.heroYaw = Math.atan2(dir.x, dir.z);
     audio.sfx('dash');
     this.fx.petalBurst(this.hero.position.clone(), 0xffe4ec, 10);
+    this.fx.dashStreak(this.hero.position, this.heroYaw, 0xcfeaff, 4.0);
     this.fx.ring(this.hero.position, 0xffffff, 2.4, 0.3, 0.5);
   }
 
@@ -1917,6 +2067,7 @@ export class Game {
     this.cd.skills[slot] = sk.cd;
     this.attackAnim = this.attackDur = 0.4;
     this.attackStage = 2;
+    this.castT = 0.42;
     audio.sfx('skill');
 
     const yaw = this.heroYaw;
@@ -2103,7 +2254,7 @@ export class Game {
     if (!w) return { ok: false, msg: '없는 무기' };
     if (s.crafting) return { ok: false, msg: '이미 제작 중인 무기가 있어요' };
     if (s.owned.includes(id)) return { ok: false, msg: '이미 보유 중이에요. 재조합으로 품질을 다시 뽑아 보세요' };
-    if (s.level < w.level) return { ok: false, msg: `레벨 ${w.level} 이상 필요해요` };
+    // 제작에 레벨 제한 없음 — 재료와 골드만 있으면 된다
     if (s.gold < w.cost) return { ok: false, msg: '골드가 부족해요' };
     for (const [mat, n] of Object.entries(w.mats || {})) {
       if ((s.materials[mat] || 0) < n) return { ok: false, msg: `${MATERIALS[mat] ? MATERIALS[mat].name : mat}이(가) 부족해요` };
@@ -2179,12 +2330,9 @@ export class Game {
     const s = this.state;
     if (!w || !s.owned.includes(id)) return { ok: false, msg: '없는 무기예요' };
     const cur = s.enh[id] || 0;
-    if (cur >= MAX_ENHANCE) return { ok: false, msg: `+${MAX_ENHANCE}이 최대예요` };
     const cost = enhanceCost(w, cur);
-    if (s.gold < cost.gold) return { ok: false, msg: '골드가 부족해요' };
-    if ((s.materials.stone || 0) < cost.stone) return { ok: false, msg: '돌이 부족해요' };
+    if (s.gold < cost.gold) return { ok: false, msg: `골드가 부족해요 (${cost.gold.toLocaleString()}G)` };
     s.gold -= cost.gold;
-    s.materials.stone -= cost.stone;
     const rate = enhanceRate(cur);
     const roll = Math.random();
     let result;
@@ -2412,7 +2560,7 @@ export class Game {
     s.dashUpgraded = true;
     this.dashConfig = { ...DASH_UPGRADE };
     audio.sfx('levelup');
-    this.ui.toast('대시 업그레이드! 더 빠르고 멀리, 쿨타임도 짧아졌어요 💨', 'good', 2800);
+    this.ui.toast('대시 업그레이드! 더 빠르고 멀리, 무적 시간도 길어졌어요 💨', 'good', 2800);
     this.ui.updateHUD();
     this.ui.openPanel('dash');
     this.save();
@@ -2585,61 +2733,91 @@ export class Game {
   /* ── 카메라 ───────────────────────────── */
   snapCamera() {
     const p = this.hero.position;
+    if (!this.camPivot) this.camPivot = new THREE.Vector3();
+    this.camPivot.set(p.x, p.y + 3.2, p.z);
     const cp = Math.cos(this.cameraPitch);
     this.camera.position.set(
-      p.x + Math.sin(this.cameraYaw) * this.cameraDist * cp,
-      p.y + 1.3 + Math.sin(this.cameraPitch) * this.cameraDist,
-      p.z + Math.cos(this.cameraYaw) * this.cameraDist * cp
+      this.camPivot.x + Math.sin(this.cameraYaw) * this.cameraDist * cp,
+      this.camPivot.y + Math.sin(this.cameraPitch) * this.cameraDist - 1.9,
+      this.camPivot.z + Math.cos(this.cameraYaw) * this.cameraDist * cp
     );
-    this.camera.lookAt(p.x, p.y + 3.2, p.z);
+    this.camTarget.copy(this.camPivot);
+    this.camera.lookAt(this.camTarget);
   }
 
   updateCamera(dt) {
     const p = this.hero.position;
-    const targetYaw = this.cameraYaw;
-    const dist = this.cameraDist;
+    if (!this.camPivot) this.camPivot = new THREE.Vector3(p.x, p.y + 3.2, p.z);
+
+    // 터치로 예약된 시점 회전을 프레임마다 부드럽게 소화 (끊김·튐 없이)
+    const ease = 1 - Math.exp(-dt * 24);
+    if (this.look.yaw !== 0 || this.look.pitch !== 0) {
+      const yawStep = this.look.yaw * ease;
+      const pitchStep = this.look.pitch * ease;
+      this.cameraYaw += yawStep;
+      const wantPitch = clamp(this.cameraPitch + pitchStep, 0.04, 1.12);
+      this.look.pitch -= (wantPitch - this.cameraPitch);
+      this.cameraPitch = wantPitch;
+      this.look.yaw -= yawStep;
+      if (Math.abs(this.look.yaw) < 0.0004) this.look.yaw = 0;
+      if (Math.abs(this.look.pitch) < 0.0004) this.look.pitch = 0;
+    }
+
+    // 시작점(pivot)만 부드럽게 따라가고, 회전은 지연 없이 (카메라가 손가락을 즉시 따라온다)
+    const follow = 1 - Math.exp(-dt * 18);
+    this.camPivot.x += (p.x - this.camPivot.x) * follow;
+    this.camPivot.z += (p.z - this.camPivot.z) * follow;
+    this.camPivot.y += (p.y + 3.2 - this.camPivot.y) * (1 - Math.exp(-dt * 10));
+
     const cp = Math.cos(this.cameraPitch);
-    const desired = new THREE.Vector3(
-      p.x + Math.sin(targetYaw) * dist * cp,
-      p.y + 1.3 + Math.sin(this.cameraPitch) * dist,
-      p.z + Math.cos(targetYaw) * dist * cp
+    _vDesired.set(
+      this.camPivot.x + Math.sin(this.cameraYaw) * this.cameraDist * cp,
+      this.camPivot.y + Math.sin(this.cameraPitch) * this.cameraDist - 1.9,
+      this.camPivot.z + Math.cos(this.cameraYaw) * this.cameraDist * cp
     );
-    const k = 1 - Math.pow(0.001, dt);
-    this.camera.position.lerp(desired, Math.min(1, k * 1.6));
+    this.camera.position.copy(_vDesired);
     const shakeAmt = this.shake * 0.12;
     if (shakeAmt > 0.001) {
       this.camera.position.x += (Math.random() - 0.5) * shakeAmt;
       this.camera.position.y += (Math.random() - 0.5) * shakeAmt;
+      this.camera.position.z += (Math.random() - 0.5) * shakeAmt * 0.5;
     }
-    this.camTarget.set(p.x, p.y + 3.2, p.z);
+    this.camTarget.copy(this.camPivot);
     this.camera.lookAt(this.camTarget);
-    if (this.camera.position.y < 1.4) this.camera.position.y = 1.4;
+    if (this.camera.position.y < 1.25) this.camera.position.y = 1.25;
   }
 
   /* ── 입력 ─────────────────────────────── */
   bindInput() {
     const el = this.canvas;
-    let dragging = false, lastX = 0, lastY = 0, moved = 0;
+    const SENS = 0.0054;
+    let lookId = null, lastX = 0, lastY = 0, moved = 0;
     el.addEventListener('pointerdown', (e) => {
       audio.init();
-      dragging = true; lastX = e.clientX; lastY = e.clientY; moved = 0;
-      el.setPointerCapture(e.pointerId);
+      if (lookId !== null) return; // 두 번째 손가락은 시점 회전을 건드리지 않는다
+      lookId = e.pointerId;
+      lastX = e.clientX; lastY = e.clientY; moved = 0;
+      try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     });
     el.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
+      if (e.pointerId !== lookId) return;
       const dx = e.clientX - lastX, dy = e.clientY - lastY;
       lastX = e.clientX; lastY = e.clientY;
       moved += Math.abs(dx) + Math.abs(dy);
-      this.cameraYaw -= dx * 0.006;
-      this.cameraPitch = clamp(this.cameraPitch + dy * 0.003, 0.12, 1.05);
+      // 바로 반영하지 않고 예약해 두었다가 updateCamera 에서 부드럽게 소화한다
+      this.look.yaw = clamp(this.look.yaw - dx * SENS, -1.6, 1.6);
+      this.look.pitch = clamp(this.look.pitch + dy * SENS * 0.62, -0.55, 0.7);
     });
-    const end = () => {
-      if (!dragging) return;
-      dragging = false;
-      if (moved < 8) this.attack();
+    const end = (e) => {
+      if (lookId === null) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== lookId) return;
+      const dist = moved;
+      lookId = null;
+      if (dist < 10) this.attack();
     };
     el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', () => { dragging = false; });
+    el.addEventListener('pointercancel', (e) => { if (e.pointerId === lookId) lookId = null; });
+    el.addEventListener('pointerleave', (e) => { if (e.pointerId === lookId) lookId = null; });
 
     window.addEventListener('keydown', (e) => {
       audio.init();

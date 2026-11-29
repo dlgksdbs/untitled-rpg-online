@@ -96,7 +96,9 @@ const ok = (cond, name, extra) => {
   const kat = D.WEAPON_BY_ID.katana;
   ok(D.weaponAtk(kat, 0, 100) > D.weaponAtk(kat, 0, 40), '낮은 품질은 약하다');
   ok(D.weaponAtk(kat, 5, 100) > D.weaponAtk(kat, 0, 100), '강화는 공격력을 올린다');
-  ok(D.MAX_ENHANCE === 15, '강화 최대 +15');
+  ok(D.MAX_ENHANCE === Infinity, '강화 상한 없음');
+  ok(D.enhanceCost(D.WEAPONS[0], 20).stone === undefined, '강화는 골드만 소모', D.enhanceCost(D.WEAPONS[0], 20));
+  ok(D.enhanceRate(20).success > 0 && D.enhanceRate(20).success < D.enhanceRate(14).success, '15강 이후 확률 곡선', [D.enhanceRate(14), D.enhanceRate(20)]);
   const r0 = D.enhanceRate(0), r9 = D.enhanceRate(9), r14 = D.enhanceRate(14);
   ok(r0.success === 1 && r9.success < r0.success && r14.success < r9.success, '단계가 높을수록 성공률 하락', [r0.success, r9.success, r14.success]);
   ok(r9.drop > 0 && r14.drop > 0, '실패 시 하락 확률 존재');
@@ -176,6 +178,7 @@ const ok = (cond, name, extra) => {
   /* ── 상태 기본값이 새 시스템을 담는다 ── */
   ok(D.STARTER_SKILLS.includes('strike') && D.STARTER_SKILLS.includes('regen'), '기초 스킬 강타·재생');
   ok(D.STATS.map((s) => s.id).join(',') === 'hp,atk,def,mp', '스탯 체력/데미지/방어/마나', D.STATS.map((s) => s.id));
+  ok(D.DASH_UPGRADE.cd === 0 && D.DASH_UPGRADE.mana === 4, '대시 쿨타임 0 · 마나 4', D.DASH_UPGRADE);
 
   try { fs.unlinkSync(tmp); } catch (e) { /* ignore */ }
   console.log(`\n${pass} checks passed${process.exitCode ? ' (with failures)' : ''}`);

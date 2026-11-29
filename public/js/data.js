@@ -92,7 +92,8 @@ export const WEAPON_BY_ID = Object.fromEntries(WEAPONS.map((w) => [w.id, w]));
 
 /* 품질 배율: 1% → 0.406 · 50% → 0.70 · 100% → 1.00 */
 export const qualityMult = (q) => 0.40 + 0.60 * (Math.max(1, Math.min(100, q || 1)) / 100);
-export const MAX_ENHANCE = 15;
+// 강화 상한 없음 — 골드만 있으면 계속 올릴 수 있다
+export const MAX_ENHANCE = Infinity;
 
 export const weaponAtk = (w, enh = 0, q = 100) =>
   Math.max(1, Math.round(w.atk * qualityMult(q) * (1 + (enh || 0) * 0.06)));
@@ -107,11 +108,19 @@ export const ENHANCE_RATES = [
   { upTo: 13, success: 0.30, stay: 0.32, drop: 0.38 },
   { upTo: 15, success: 0.20, stay: 0.35, drop: 0.45 }
 ];
-export const enhanceRate = (level) => ENHANCE_RATES.find((r) => level < r.upTo) || ENHANCE_RATES[ENHANCE_RATES.length - 1];
+export const enhanceRate = (level) => {
+  const r = ENHANCE_RATES.find((x) => level < x.upTo);
+  if (r) return r;
+  // +15 이후 — 계속 어려워지지만 0으로 막히지 않는 완만한 곡선
+  const over = level - 14;
+  const success = Math.max(0.04, 0.17 * Math.pow(0.92, over));
+  const stay = Math.min(0.6, 0.35 + over * 0.012);
+  return { success, stay, drop: Math.max(0, 1 - success - stay) };
+};
 
+/* 강화는 오직 골드 — 재료 없이 계속 강화할 수 있다 */
 export const enhanceCost = (weapon, level) => ({
-  gold: Math.round(400 + weapon.cost * 0.05 + 220 * Math.pow(level + 1, 1.55)),
-  stone: 1 + Math.floor(level / 3)
+  gold: Math.round(400 + (weapon.cost || 0) * 0.06 + 220 * Math.pow(level + 1, 1.72))
 });
 
 /* ── 재료 · 전리품 ─────────────────────────────────────── */
@@ -610,7 +619,7 @@ export const salvageWeapon = (w) => {
 /* ── 1일 보상 · 대시 ───────────────────────────────────── */
 export const DAILY_REWARD = 7000;
 export const DASH_UPGRADE_COST = 25000;
-export const DASH_UPGRADE = { cd: 1.15, dur: 0.36, speed: 54, iframes: 0.72 };
+export const DASH_UPGRADE = { cd: 0, dur: 0.38, speed: 56, iframes: 0.75, mana: 4 };
 
 /* ── 성장 곡선 ─────────────────────────────────────────── */
 export const XP_TABLE = (lv) => Math.round(55 * Math.pow(lv, 1.72));

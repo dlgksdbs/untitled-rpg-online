@@ -72,6 +72,8 @@ async function launch(tries = 6) {
   ok(s0.weapon === 'wood' && s0.qual.wood === 100, '나무검 품질 100%', [s0.weapon, s0.qual]);
   ok(await ev(() => document.querySelectorAll('.skill').length) === 4, '스킬 퀵슬롯 4칸');
   ok((await ev(() => document.getElementById('qualityChip').textContent)).includes('품질'), 'HUD 품질 표시');
+  ok(await ev(() => window.__game.maxMp) === 100, '기본 최대 마나 100', await ev(() => window.__game.maxMp));
+  ok((await ev(() => document.getElementById('mptext').textContent)).includes('/100'), 'HUD 마나 100 표시', await ev(() => document.getElementById('mptext').textContent));
   ok(await ev(() => window.__game.zoneRadius) === 42, '루나마을 반경 42');
 
   /* ── 마을 7시설 패널 ───────────────────── */
@@ -122,8 +124,10 @@ async function launch(tries = 6) {
   await ev(() => { window.__api.grant({ stone: 60 }, 100000); window.__api.setEnh('stone', 0); });
   const e1 = await ev(() => window.__api.enhance('stone', false));
   ok(e1.ok && ['success', 'stay', 'drop', 'protected'].includes(e1.result), '강화 결과 규칙', e1);
+  const e1noStone = await ev(() => { const g = window.__game; g.state.materials.stone = 0; g.state.gold = 200000; g.state.enh.wood = 0; return window.__api.enhance('wood', false); });
+  ok(e1noStone.ok, '돌 없이 골드만으로 강화', e1noStone);
   const enhAfter = await ev(() => window.__api.state().enh.stone);
-  ok(typeof enhAfter === 'number' && enhAfter >= 0 && enhAfter <= 15, '강화 수치 0~15', enhAfter);
+  ok(typeof enhAfter === 'number' && enhAfter >= 0, '강화 수치 상한 없음', enhAfter);
   await ev(() => { window.__api.setEnh('stone', 14); window.__api.state().items.protect = 3; });
   const e2 = await ev(() => window.__api.enhance('stone', true));
   ok(e2.ok, '하락 방지권 사용 강화', e2);
@@ -170,6 +174,25 @@ async function launch(tries = 6) {
   ok(dash.ok && (await ev(() => window.__api.state().dashUpgraded)) === true, '대시 업그레이드 25,000G', dash);
   const dash2 = await ev(() => window.__api.upgradeDash());
   ok(!dash2.ok, '대시 중복 업그레이드 방지');
+  await close();
+  const dashRule = await ev(() => {
+    const g = window.__game;
+    g.state.mp = 100;
+    g.dash(); const a = g.state.mp;
+    g.dash(); const b = g.state.mp;
+    return { a, b, mana: g.dashConfig.mana, cd: g.cd.dash, dur: g.dashT };
+  });
+  ok(dashRule.mana === 4 && dashRule.a === 96 && dashRule.b === 92, '대시 마나 4 소모 · 연속 사용', dashRule);
+  ok(dashRule.cd === 0, '대시 쿨타임 없음', dashRule.cd);
+  const noManaDash = await ev(() => {
+    const g = window.__game;
+    g.state.mp = 2;
+    const before = g.dashT;
+    g.dash();
+    return { mp: g.state.mp, before };
+  });
+  ok(noManaDash.mp === 2, '마나 부족 시 대시 불가', noManaDash);
+  await ev(() => { window.__game.state.mp = window.__game.maxMp; });
 
   await ev(() => { window.__api.state().sp = 4; });
   const st1 = await ev(() => window.__api.state());
