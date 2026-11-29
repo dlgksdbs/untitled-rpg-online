@@ -2656,10 +2656,27 @@ export function buildZone(zoneId) {
     const len = Math.hypot(g.x, g.z);
     if (len > 12) {
       const roadCol = (zone.palette && zone.palette.path) || 0x9a8f78;
-      const road = box(zoneId === 'luna' ? 7 : 6, 0.06, len - 10, roadCol);
+      const roadLen = Math.max(4, len - 10);
+      const roadKind = zoneId === 'cave' || zoneId === 'lava' || zoneId === 'abyss' ? 'stone_dark'
+        : zoneId === 'desert' ? 'sand'
+          : zoneId === 'glacier' || zoneId === 'edge' || zoneId.startsWith('winter') ? 'snow'
+            : 'path';
+      const roadW = zoneId === 'luna' ? 7 : 6;
+      const road = new THREE.Mesh(new THREE.BoxGeometry(roadW, 0.06, roadLen),
+        tmat(roadKind, { rx: 2, ry: Math.max(2, Math.round(roadLen / 5)), color: roadCol }));
       road.position.set(g.x / 2, 0.04, g.z / 2);
       road.rotation.y = Math.atan2(g.x, g.z);
+      road.receiveShadow = true;
       group.add(road);
+      // 길 가장자리 — 흙이 풀에 번지는 어두운 띠
+      for (const side of [-1, 1]) {
+        const verge = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, roadLen),
+          tmat(roadKind, { rx: 1, ry: Math.max(2, Math.round(roadLen / 5)), color: new THREE.Color(roadCol).multiplyScalar(0.82).getHex() }));
+        const ang = Math.atan2(g.x, g.z);
+        verge.position.set(g.x / 2 + Math.cos(ang) * side * (roadW / 2), 0.035, g.z / 2 - Math.sin(ang) * side * (roadW / 2));
+        verge.rotation.y = ang;
+        group.add(verge);
+      }
     }
   }
 
