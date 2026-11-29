@@ -1412,7 +1412,7 @@ function gateScenery(zoneId, g, group, radius) {
   const dx = Math.sin(a), dz = Math.cos(a);
   const px = Math.cos(a), pz = -Math.sin(a);
   if (g.kind === 'bridge') {
-    const deck = box(8.0, 0.26, 24, 0xb08a5a);
+    const deck = box(8.0, 0.26, 18, 0xb08a5a);
     deck.position.set(g.x - dx * 8, 0.16, g.z - dz * 8);
     deck.rotation.y = a;
     group.add(deck);

@@ -568,8 +568,8 @@ export class Game {
         if (gate) {
           const len = Math.hypot(gate.x, gate.z) || 1;
           const inx = -gate.x / len, inz = -gate.z / len;
-          sx = gate.x + inx * 22;
-          sz = gate.z + inz * 22;
+          sx = gate.x + inx * 38;
+          sz = gate.z + inz * 38;
           camYaw = Math.atan2(-inx, -inz);
           if (z.entryLook) {
             const lx = z.entryLook[0] - sx, lz = z.entryLook[1] - sz;

@@ -351,7 +351,7 @@ export class UI {
   setZone(z) {
     $('zoneName').textContent = z.name;
     $('zoneSub').textContent = z.sub;
-    const label = z.id === 'luna' ? '마을' : `${z.range || z.num}구역`;
+    const label = z.id === 'luna' ? '중앙 섬' : `${z.range || z.num}구역`;
     $('zoneBadge').textContent = label;
     $('mmZone').textContent = z.name;
     if ($('btnReturn')) $('btnReturn').classList.toggle('hidden', z.id === 'luna');
