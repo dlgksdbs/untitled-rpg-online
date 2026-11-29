@@ -1,21 +1,28 @@
-/* 게임 코어: 3D 판타지 액션 RPG — 이동·전투·스킬·구역·보스·저장 */
+/* 우매한 RPG — 제목 없는 RPG(제없알) 1세계 재현
+   루나마을 7시설 · 품질(1~100%) 제작 · 강화/재조합 · 길잡이 퀘스트
+   13개 사냥터 · 보스 기믹(갑옷 고블린/선혈의 사무라이/타이탄/인큐네이션 광명/겨울성 수호신 큐브/나락화) */
 import * as THREE from '../vendor/three.module.min.js';
 import {
-  WEAPONS, MATERIALS, SKILLS, ZONES, ZONE_BY_ID, QUESTS, SHOP, SHOP_MATS, GATES,
-  XP_TABLE, MAX_ENHANCE, enhanceCost, weaponAtk, STATS
+  WEAPONS, WEAPON_BY_ID, MATERIALS, SKILLS, ZONES, ZONE_BY_ID, QUESTS, GATES, FACILITIES,
+  SHOP_ITEMS, ALCHEMY, XP_TABLE, MAX_ENHANCE, enhanceCost, enhanceRate, weaponAtk, qualityMult,
+  STATS, DAILY_REWARD, DASH_UPGRADE_COST, DASH_UPGRADE, salvageWeapon, RECOMBINE_COST, STARTER_SKILLS
 } from './data.js';
-import { makeHero, setHeroWeapon, makeMonster, makeNpc, box, sph } from './actors.js';
+import { makeHero, setHeroWeapon, makeMonster, makeNpc, sph } from './actors.js';
 import { buildZone, makeClouds, updateClouds, updateAmbient } from './world.js';
 import { FX } from './fx.js';
 import { Nameplates } from './plates.js';
 import { audio } from './audio.js';
 
-const SAVE_KEY = 'urg.save.v2';
+const SAVE_KEY = 'urg.save.v3';
 const KEY_KEY = 'urg.key';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const rand = (a, b) => a + Math.random() * (b - a);
-const WEAPON_BY_ID = Object.fromEntries(WEAPONS.map((w) => [w.id, w]));
+const ri = (a, b) => Math.floor(rand(a, b + 1));
+const kstDate = () => {
+  const d = new Date(Date.now() + 9 * 3600 * 1000);
+  return d.toISOString().slice(0, 10);
+};
 
 export class Game {
   constructor(ui) {
@@ -23,11 +30,13 @@ export class Game {
     this.canvas = document.getElementById('scene');
     this.layer = document.getElementById('dmgLayer');
     this.state = this.defaultState();
-    this.selected = { weapon: 'wood' };
     this.monsters = [];
     this.boss = null;
     this.telegraphs = [];
     this.fields = [];
+    this.projectiles = [];
+    this.pillars = [];
+    this.oreNodes = [];
     this.near = null;
     this.promptLock = 0;
     this.keys = {};
@@ -35,7 +44,7 @@ export class Game {
     this.time = 0;
     this.paused = true;
     this.started = false;
-    this.cd = { attack: 0, dash: 0, skills: [0, 0, 0], potion: 0 };
+    this.cd = { attack: 0, dash: 0, skills: [0, 0, 0, 0], potion: 0 };
     this.combo = 0;
     this.attackAnim = 0;
     this.attackDur = 0.34;
@@ -46,18 +55,19 @@ export class Game {
     this.portalLock = 0;
     this.dashT = 0;
     this.invuln = 0;
-    this.buffs = { def: 0, defT: 0 };
+    this.buffs = { def: 0, defT: 0, speedT: 0, healT: 0, healRate: 0 };
+    this.debuffs = { slowT: 0, curseT: 0, curseDps: 0, curseTick: 0 };
     this.hitStop = 0;
     this.shake = 0;
     this.cameraYaw = Math.PI;
-    this.cameraPitch = 0.5;
-    this.cameraDist = 11.6;
+    this.cameraPitch = 0.16;
+    this.cameraDist = 15.5;
     this.cameraPos = new THREE.Vector3();
     this.camTarget = new THREE.Vector3();
     this.tipsShown = {};
-    this.fpsAcc = 0;
-    this.debugFast = false;
     this.market = { listings: [], mine: [], online: [], connected: false, busy: false };
+    this.facLabels = [];
+    this.dashConfig = { cd: 1.9, dur: 0.30, speed: 42, iframes: 0.55 };
   }
 
   defaultState() {
@@ -67,45 +77,47 @@ export class Game {
       exp: 0,
       sp: 0,
       gold: 150,
-      stats: { str: 0, vit: 0, int: 0, dex: 0 },
-      hp: 134,
-      mp: 64,
+      stats: { hp: 0, atk: 0, def: 0, mp: 0 },
+      hp: 138,
+      mp: 65,
       weapon: 'wood',
       owned: ['wood'],
-      enh: {},
+      qual: { wood: 100 },
+      enh: { wood: 0 },
       materials: {},
       potions: { hp: 3, mp: 2 },
-      skillsOwned: ['strike'],
-      skillsEquipped: ['strike', null, null],
+      items: { soup: 0, protect: 1 },
+      skillsOwned: STARTER_SKILLS.slice(),
+      skillsEquipped: ['strike', 'regen', null, null],
       questIndex: 0,
       questProgress: 0,
       questDone: [],
-      zone: 'village',
+      zone: 'luna',
       playSec: 0,
       bossKilled: {},
       kills: 0,
-      muted: false
+      sellCount: 0,
+      muted: false,
+      dashUpgraded: false,
+      daily: '',
+      crafting: null,
+      version: 3
     };
   }
 
   /* ── 파생 능력치 ─────────────────────────── */
   get weaponDef() { return WEAPON_BY_ID[this.state.weapon] || WEAPONS[0]; }
-  get enh() { return this.state.enh[this.state.weapon] || 0; }
+  get quality() { const q = this.state.qual && this.state.qual[this.state.weapon]; return q || 100; }
+  get enh() { return (this.state.enh && this.state.enh[this.state.weapon]) || 0; }
   get atk() {
     const s = this.state;
-    return Math.round(weaponAtk(this.weaponDef, this.enh) * (1 + s.stats.str * 0.03) + s.level * 0.9);
+    return Math.round(weaponAtk(this.weaponDef, this.enh, this.quality) + s.level * 1.2 + s.stats.atk * 3);
   }
-  get maxHp() {
-    const s = this.state;
-    return Math.round(120 + s.level * 14 + s.stats.vit * 16);
-  }
-  get maxMp() {
-    const s = this.state;
-    return Math.round(60 + s.level * 4 + s.stats.int * 10);
-  }
-  get def() { return 4 + this.state.level * 1.2 + this.state.stats.vit * 0.6; }
-  get speed() { return 8.6 + this.state.stats.dex * 0.12; }
-  get crit() { return clamp(0.05 + this.state.stats.dex * 0.012, 0, 0.55); }
+  get maxHp() { const s = this.state; return Math.round(120 + s.level * 16 + s.stats.hp * 18); }
+  get maxMp() { const s = this.state; return Math.round(60 + s.level * 5 + s.stats.mp * 8); }
+  get def() { const s = this.state; return 5 + s.level * 1.5 + s.stats.def * 2; }
+  get speed() { return 10.5 * (this.buffs.speedT > 0 ? 1.55 : 1) * (this.debuffs.slowT > 0 ? 0.58 : 1); }
+  get crit() { return 0.05; }
   get zoneDef() { return ZONE_BY_ID[this.state.zone] || ZONES[0]; }
   get xpNeed() { return XP_TABLE(this.state.level); }
 
@@ -117,7 +129,7 @@ export class Game {
     this.fx = new FX(this.scene, this.camera, this.layer);
     this.plates = new Nameplates(document.getElementById('plateLayer'), this.camera);
     this.hero = makeHero(this.weaponDef);
-    this.hero.position.set(0, 0, 4);
+    this.hero.position.set(3, 0, 16);
     this.scene.add(this.hero);
     this.playerPos = this.hero.position;
     this.heroYaw = Math.PI;
@@ -127,8 +139,9 @@ export class Game {
     await this.loadSave();
     this.applyMute();
     this.enterZone(this.state.zone, true);
+    this.buildFacilityLabels();
 
-    this.paused = true; // 시작 카드에서 '모험 시작'을 누르면 움직인다
+    this.paused = true;
     this.started = true;
     this.ui.updateHUD();
     this.ui.updateSkillBar();
@@ -147,6 +160,7 @@ export class Game {
     this.ui.drawMinimap();
     this.save();
     this.connectMarket();
+    if (this.state.crafting) this.ui.toast('제작 중이던 무기를 마저 만들어요 ⚒️', 'good', 2200);
   }
 
   /* ── 실시간 거래소 ─────────────────────────── */
@@ -232,13 +246,16 @@ export class Game {
     if (typeof w.gold === 'number') s.gold = w.gold;
     if (w.materials) s.materials = { ...w.materials };
     if (Array.isArray(w.owned)) s.owned = w.owned.slice();
-    if (w.enh) s.enh = { ...w.enh };
-    if (w.potions) s.potions = { ...w.potions };
+    if (w.qual) s.qual = { ...s.qual, ...w.qual };
+    if (w.enh) s.enh = { ...s.enh, ...w.enh };
+    if (w.potions) s.potions = { ...s.potions, ...w.potions };
+    if (w.items) s.items = { ...s.items, ...w.items };
     if (Array.isArray(w.skillsOwned)) s.skillsOwned = w.skillsOwned.slice();
-    if (Array.isArray(w.skillsEquipped)) s.skillsEquipped = w.skillsEquipped.slice(0, 3);
+    if (Array.isArray(w.skillsEquipped)) s.skillsEquipped = w.skillsEquipped.slice(0, 4);
     if (w.weapon && WEAPON_BY_ID[w.weapon]) s.weapon = w.weapon;
     if (!s.owned.includes('wood')) s.owned.unshift('wood');
     if (!s.owned.includes(s.weapon)) s.weapon = 'wood';
+    for (const id of s.owned) { if (s.qual[id] === undefined) s.qual[id] = 100; if (s.enh[id] === undefined) s.enh[id] = 0; }
     setHeroWeapon(this.hero, this.weaponDef, this.enh);
     this.ui.updateHUD();
     this.ui.updateSkillBar();
@@ -251,7 +268,7 @@ export class Game {
     for (const id of s.owned) {
       if (id === s.weapon || id === 'wood') continue;
       const w = WEAPON_BY_ID[id];
-      if (w) out.push({ kind: 'weapon', id, label: w.name, icon: '⚔️', qty: 1, sub: `공격력 ${weaponAtk(w, s.enh[id] || 0)}` });
+      if (w) out.push({ kind: 'weapon', id, label: w.name, icon: '⚔️', qty: 1, quality: s.qual[id] || 100, enh: s.enh[id] || 0, sub: `품질 ${s.qual[id] || 100}% · 공격력 ${weaponAtk(w, s.enh[id] || 0, s.qual[id] || 100)}` });
     }
     for (const sid of s.skillsOwned) {
       if (s.skillsEquipped.includes(sid)) continue;
@@ -260,19 +277,19 @@ export class Game {
     }
     for (const [id, n] of Object.entries(s.materials)) {
       if (!n || !MATERIALS[id]) continue;
-      out.push({ kind: 'material', id, label: MATERIALS[id].name, icon: MATERIALS[id].icon, qty: n, sub: `${n}개 보유` });
+      out.push({ kind: 'material', id, label: MATERIALS[id].name, icon: MATERIALS[id].icon, qty: n, sub: `${n}개 보유 · 개당 ${MATERIALS[id].price}G` });
     }
     return out;
   }
 
-  async listItem(kind, id, qty, price) {
+  async listItem(kind, id, qty, price, quality, enh) {
     if (this.market.busy) return;
     this.market.busy = true;
     await this.pushSave();
     try {
       const res = await fetch('/api/market/list', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key: this.playerKey(), item: { kind, id }, qty, price })
+        body: JSON.stringify({ key: this.playerKey(), item: { kind, id, quality, enh }, qty, price })
       });
       const j = await res.json();
       if (j.ok) {
@@ -345,9 +362,9 @@ export class Game {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xbfe5ff);
-    this.scene.fog = new THREE.Fog(0xdcf1ff, 80, 300);
+    this.scene.fog = new THREE.Fog(0xdcf1ff, 100, 300);
 
-    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 420);
+    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 270);
     this.camera.position.set(0, 10, 22);
 
     this.hemi = new THREE.HemisphereLight(0xdff3ff, 0x9fbf8f, 0.95);
@@ -390,28 +407,66 @@ export class Game {
     let raw = null;
     try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { /* ignore */ }
     if (raw) {
-      try {
-        const s = JSON.parse(raw);
-        this.state = Object.assign(this.defaultState(), s);
-        this.state.stats = Object.assign({ str: 0, vit: 0, int: 0, dex: 0 }, s.stats || {});
-        this.state.atkCache = undefined;
-      } catch (e) { /* ignore */ }
+      try { this.applySave(JSON.parse(raw)); } catch (e) { /* ignore */ }
     } else {
+      // v2 저장(구 버전)에서 옮겨오기
+      try {
+        const old = localStorage.getItem('urg.save.v2');
+        if (old) {
+          const o = JSON.parse(old);
+          this.applySave(Object.assign({}, o, {
+            stats: { hp: (o.stats && o.stats.vit) || 0, atk: (o.stats && o.stats.str) || 0, def: 0, mp: (o.stats && o.stats.int) || 0 },
+            qual: Object.fromEntries((o.owned || ['wood']).map((id) => [id, 100])),
+            zone: 'luna'
+          }));
+          this.ui.toast('이전 모험 기록을 옮겨 왔어요 ☁️', 'good', 2600);
+        }
+      } catch (e) { /* ignore */ }
+    }
+    if (!raw) {
       try {
         const res = await fetch('/api/load?key=' + encodeURIComponent(this.playerKey()));
         const j = await res.json();
         if (j && j.found && j.save) {
-          this.state = Object.assign(this.defaultState(), j.save);
+          this.applySave(j.save);
           this.ui.toast('저장된 모험을 이어서 시작해요 ☁️', 'good');
         }
       } catch (e) { /* offline */ }
     }
     // 안전 보정
-    this.state.hp = clamp(this.state.hp || this.maxHp, 1, this.maxHp);
-    this.state.mp = clamp(this.state.mp ?? this.maxMp, 0, this.maxMp);
-    if (!WEAPON_BY_ID[this.state.weapon]) this.state.weapon = 'wood';
-    if (!Array.isArray(this.state.owned) || !this.state.owned.length) this.state.owned = ['wood'];
-    if (!Array.isArray(this.state.skillsEquipped)) this.state.skillsEquipped = ['strike', null, null];
+    const s = this.state;
+    s.hp = clamp(s.hp || this.maxHp, 1, this.maxHp);
+    s.mp = clamp(s.mp ?? this.maxMp, 0, this.maxMp);
+    if (!WEAPON_BY_ID[s.weapon]) s.weapon = 'wood';
+    if (!Array.isArray(s.owned) || !s.owned.length) s.owned = ['wood'];
+    if (!Array.isArray(s.skillsEquipped) || s.skillsEquipped.length !== 4) s.skillsEquipped = ['strike', 'regen', null, null];
+    for (const id of s.owned) { if (s.qual[id] === undefined) s.qual[id] = 100; if (s.enh[id] === undefined) s.enh[id] = 0; }
+    if (s.stats && s.stats.str !== undefined && s.stats.atk === undefined) {
+      s.stats = { hp: s.stats.vit || 0, atk: s.stats.str || 0, def: 0, mp: s.stats.int || 0 };
+    }
+    if (!s.items) s.items = { soup: 0, protect: 1 };
+    if (!ZONE_BY_ID[s.zone]) s.zone = 'luna';
+    if (s.zone === 'village') s.zone = 'luna';
+    s.skillsOwned = (s.skillsOwned || []).filter((id) => SKILLS[id]);
+    for (const id of STARTER_SKILLS) if (!s.skillsOwned.includes(id)) s.skillsOwned.unshift(id);
+    s.skillsEquipped = (s.skillsEquipped || []).map((id) => (SKILLS[id] ? id : null));
+    while (s.skillsEquipped.length < 4) s.skillsEquipped.push(null);
+    s.skillsEquipped = s.skillsEquipped.slice(0, 4);
+    if (!Object.values(s.stats).some((v) => v > 0) && s.sp === undefined) s.sp = 0;
+    if (s.dashUpgraded) this.dashConfig = { ...DASH_UPGRADE };
+  }
+
+  applySave(save) {
+    const d = this.defaultState();
+    this.state = Object.assign(d, save);
+    this.state.stats = Object.assign({ hp: 0, atk: 0, def: 0, mp: 0 }, save.stats || {});
+    this.state.qual = Object.assign({}, save.qual || {});
+    this.state.enh = Object.assign({}, save.enh || {});
+    this.state.potions = Object.assign({ hp: 0, mp: 0 }, save.potions || {});
+    this.state.items = Object.assign({ soup: 0, protect: 0 }, save.items || {});
+    this.state.skillsEquipped = (save.skillsEquipped || ['strike', null, null, null]).slice(0, 4);
+    while (this.state.skillsEquipped.length < 4) this.state.skillsEquipped.push(null);
+    if (save.dashUpgraded) this.dashConfig = { ...DASH_UPGRADE };
   }
 
   save(silent = true) {
@@ -430,9 +485,7 @@ export class Game {
         await fetch('/api/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            key: this.playerKey(), name: this.state.name, save: this.state
-          })
+          body: JSON.stringify({ key: this.playerKey(), name: this.state.name, save: this.state })
         });
       } catch (e) { /* offline */ }
     }, 1200);
@@ -441,12 +494,10 @@ export class Game {
   /* ── 사냥터 이동 ─────────────────────────── */
   enterZone(zoneId, instant = false, from = null) {
     const z = ZONE_BY_ID[zoneId] || ZONES[0];
-    if (this.zoneChanging) return;          // 페이드 중 재진입 방지
-    const prevZone = this.state.zone;
+    if (this.zoneChanging) return;
     const doIt = () => {
       this.state.zone = zoneId;
       this.zoneChanging = false;
-      // 정리
       if (this.zoneGroup) {
         this.scene.remove(this.zoneGroup);
         this.zoneGroup.traverse((o) => {
@@ -469,6 +520,10 @@ export class Game {
       this.telegraphs = [];
       this.fields.forEach((f) => { this.scene.remove(f.mesh); if (f.mesh.geometry) f.mesh.geometry.dispose(); });
       this.fields = [];
+      this.projectiles.forEach((p) => { this.scene.remove(p.mesh); });
+      this.projectiles = [];
+      this.pillars.forEach((p) => { this.scene.remove(p.mesh); });
+      this.pillars = [];
       this.ui.hideBossBar();
 
       const built = buildZone(zoneId);
@@ -476,37 +531,36 @@ export class Game {
       this.scene.add(this.zoneGroup);
       this.ambient = built.ambient;
       this.zoneColliders = built.colliders;
-      this.zoneRadius = built.radius || (zoneId === 'village' ? 60 : 68);
+      this.zoneRadius = built.radius || 68;
       this.zonePortals = built.portals;
+      this.oreNodes = built.ores || [];
 
       this.scene.background.setHex(z.palette.sky);
       this.scene.fog.color.setHex(z.palette.fog);
       this.hemi.color.setHex(z.palette.sky);
       this.hemi.groundColor.setHex(z.palette.ground);
       const lightCfg = {
-        village: [1.0, 1.9, 0xfff1d6], forest: [0.95, 1.7, 0xfff1d6],
-        cave: [1.0, 0.6, 0xa8c8e8], desert: [1.05, 2.0, 0xffe2b0],
-        spring: [0.85, 1.2, 0xffb48a], dojo: [0.95, 1.6, 0xffe6d8],
-        winter: [1.05, 1.5, 0xdfeeff]
+        luna: [1.0, 1.9, 0xfff1d6], goblin: [0.95, 1.7, 0xfff1d6],
+        cave: [1.0, 0.7, 0xa8c8e8], desert: [1.05, 2.0, 0xffe2b0],
+        lava: [0.9, 1.3, 0xffb48a], maple: [0.95, 1.7, 0xffe6e8],
+        dojo: [0.9, 1.4, 0xffc8c8], glacier: [1.05, 1.6, 0xe8f4ff],
+        edge: [1.05, 1.7, 0xe8f4ff], winter1: [1.05, 1.7, 0xe8f4ff],
+        winter2: [1.05, 1.8, 0xfff4d8], winter3: [1.0, 1.9, 0xfff6d0],
+        abyss: [0.8, 1.0, 0xff9a7a]
       }[zoneId] || [1.0, 1.7, 0xffffff];
       this.hemi.intensity = lightCfg[0];
       this.sun.intensity = lightCfg[1];
       this.sun.color.setHex(lightCfg[2]);
-      this.ambientLight.intensity = zoneId === 'cave' ? 1.0 : 0.3;
-      this.ambientLight.color.setHex(zoneId === 'cave' ? 0x6f88a8 : 0x2a3446);
-      this.camera.far = zoneId === 'cave' ? 260 : 420;
+      this.ambientLight.intensity = ['cave', 'abyss'].includes(zoneId) ? 0.9 : 0.3;
+      this.ambientLight.color.setHex(['cave', 'abyss'].includes(zoneId) ? 0x6f88a8 : 0x2a3446);
+      this.camera.far = ['cave', 'abyss'].includes(zoneId) ? 260 : 340;
       this.camera.updateProjectionMatrix();
 
       this.spawnNpcs(zoneId);
       this.spawnMonsters(z);
       this.spawnBoss(z);
 
-      // 사냥터별 입구 지점: 걸어 들어온 문이 있으면 그 안쪽에서 시작한다
-      const spawns = {
-        village: [3.4, 12], forest: [0, 26], cave: [0, 22], desert: [0, 22],
-        spring: [0, 22], dojo: [0, 26], winter: [0, 26]
-      };
-      const sp = spawns[zoneId] || [0, 10];
+      const sp = z.spawn || [0, 26];
       let sx = sp[0], sz = sp[1];
       let camYaw = 0;
       if (from) {
@@ -514,19 +568,25 @@ export class Game {
         if (gate) {
           const len = Math.hypot(gate.x, gate.z) || 1;
           const inx = -gate.x / len, inz = -gate.z / len;
-          sx = gate.x + inx * 7.5;
-          sz = gate.z + inz * 7.5;
+          sx = gate.x + inx * 22;
+          sz = gate.z + inz * 22;
           camYaw = Math.atan2(-inx, -inz);
+          if (z.entryLook) {
+            const lx = z.entryLook[0] - sx, lz = z.entryLook[1] - sz;
+            camYaw = Math.atan2(-lx, -lz);
+          }
         }
       }
       this.hero.position.set(sx, 0, sz);
-      this.heroYaw = camYaw + Math.PI;      // 카메라 정면(안쪽)을 바라본다
+      this.heroYaw = camYaw + Math.PI;
       this.hero.rotation.set(0, this.heroYaw, 0);
       this.heroDown = 0;
       this.cameraYaw = camYaw;
-      this.cameraPitch = 0.42;
-      this.portalLock = 1.8;                // 문에 바로 다시 빨려들지 않도록
+      this.cameraPitch = 0.16;
+      this.snapCamera();
+      this.portalLock = 1.8;
       this.state.hp = clamp(this.state.hp, 1, this.maxHp);
+      this.debuffs = { slowT: 0, curseT: 0, curseDps: 0, curseTick: 0 };
       audio.setZone(zoneId);
       this.sendPresence();
       this.ui.setZone(z);
@@ -541,99 +601,87 @@ export class Game {
     setTimeout(() => { doIt(); this.ui.fade(false); }, 330);
   }
 
+  /* ── 마을 시설 NPC ───────────────────────── */
   spawnNpcs(zoneId) {
     this.npcs = [];
-    if (zoneId !== 'village') return;
-    const luna = makeNpc('luna');
-    luna.position.set(3.0, 0, -3.0);
-    luna.rotation.y = Math.PI;
-    this.zoneGroup.add(luna);
-    this.npcs.push({ kind: 'luna', mesh: luna, r: 2.6, label: '길잡이 이슬' });
-
-    const popo = makeNpc('popo');
-    popo.position.set(-8.6, 0, 6.2);
-    popo.rotation.y = -0.7;
-    this.zoneGroup.add(popo);
-    this.npcs.push({ kind: 'popo', mesh: popo, r: 2.8, label: '대장장이 포포' });
-
-    const merchant = makeNpc('merchant');
-    merchant.position.set(8.4, 0, 2.4);
-    merchant.rotation.y = Math.PI;
-    this.zoneGroup.add(merchant);
-    this.npcs.push({ kind: 'shop', mesh: merchant, r: 2.6, label: '상인 코코' });
-
-    const broker = makeNpc('broker');
-    broker.position.set(11.6, 0, -5.6);
-    broker.rotation.y = Math.PI;
-    this.zoneGroup.add(broker);
-    this.npcs.push({ kind: 'market', mesh: broker, r: 2.8, label: '거래소 지기 미로' });
-
-    // 반짝이는 안내 표시
-    this.npcs.forEach((n) => {
+    if (zoneId !== 'luna') return;
+    for (const f of FACILITIES) {
+      const mesh = makeNpc(f.id);
+      mesh.position.set(f.x, 0, f.z);
+      const len = Math.hypot(f.x, f.z) || 1;
+      mesh.rotation.y = Math.atan2(-f.x / len, -f.z / len);
+      this.zoneGroup.add(mesh);
       const mark = new THREE.Group();
       const ball = sph(0.16, 0xffe4a0, { emissive: 0xffd060, emissiveIntensity: 1 }, 8);
       mark.add(ball);
       mark.position.y = 2.35;
-      n.mesh.add(mark);
-      n.mark = mark;
-    });
+      mesh.add(mark);
+      this.npcs.push({ kind: f.id, mesh, r: f.r, label: f.name, panel: f.panel, mark });
+    }
   }
 
   spawnMonsters(z) {
     if (z.safe) return;
     const radius = this.zoneRadius || 68;
-    // 몬스터 무리(야영지) 5곳을 잡고 그 주변에 배치한다
     const camps = [];
     const gatesNow = this.zonePortals || [];
+    const spawnAt = z.spawn || [0, 26];
     let guard = 0;
-    while (camps.length < 5 && guard++ < 60) {
+    while (camps.length < 7 && guard++ < 120) {
       const a = Math.random() * Math.PI * 2;
-      const r = rand(24, radius - 12);
+      const r = rand(30, radius - 14);
       const x = Math.cos(a) * r, zz = Math.sin(a) * r;
-      if (Math.hypot(x, zz - 24) < 16) continue;                 // 입구 앞은 비워 둔다
-      if (gatesNow.some((g) => Math.hypot(g.x - x, g.z - zz) < 20)) continue;  // 문·길 위에는 무리 금지
-      if (camps.some((c) => Math.hypot(c.x - x, c.z - zz) < 18)) continue;
+      if (Math.hypot(x - spawnAt[0], zz - spawnAt[1]) < 22) continue;
+      if (gatesNow.some((g) => Math.hypot(g.x - x, g.z - zz) < 22)) continue;
+      if (camps.some((c) => Math.hypot(c.x - x, c.z - zz) < 24)) continue;
       camps.push({ x, z: zz });
     }
     let k = 0;
     for (const def of z.monsters || []) {
       for (let i = 0; i < def.count; i++) {
-        const camp = camps[k % camps.length] || { x: 0, z: 30 };
+        const camp = camps[k % Math.max(1, camps.length)] || { x: 0, z: 60 };
         k++;
         const a = Math.random() * Math.PI * 2;
-        const d = rand(1.5, 9);
+        const d = rand(2, 13);
         this.addMonster(def, z, camp.x + Math.cos(a) * d, camp.z + Math.sin(a) * d);
       }
     }
+    for (const grp of z.fixed || []) {
+      const [cx, cz] = grp.at || [0, 0];
+      for (let i = 0; i < (grp.count || 1); i++) {
+        const a = (i / Math.max(1, grp.count)) * Math.PI * 2;
+        const d = rand(2, grp.spread || 8);
+        this.addMonster(grp, z, cx + Math.cos(a) * d, cz + Math.sin(a) * d);
+      }
+    }
   }
+
+  monsterKind(def) {
+    if (def.type === 'caveGolem') return 'golem';
+    if (def.type === 'lavaGolem') return 'golem';
+    if (def.type === 'pyramidGuardian') return 'guardian';
+    return def.type;
+  }
+
   addMonster(def, zone, atX, atZ) {
+    const kind = this.monsterKind(def);
     const style = {
       scale: def.scale || 1,
       armor: def.armor,
-      crystal: def.crystal,
-      magma: def.magma,
+      crystal: def.type === 'caveGolem',
+      magma: def.type === 'lavaGolem',
       elite: def.elite,
       color: def.color
     };
-    const mesh = makeMonster(def.type, style);
-    let px = atX, pz = atZ;
-    if (px === undefined) {
-      let guard = 0;
-      do {
-        const a = Math.random() * Math.PI * 2;
-        const r = rand(16, Math.max(24, (this.zoneRadius || 68) - 10));
-        px = Math.cos(a) * r; pz = Math.sin(a) * r;
-      } while (Math.hypot(px, pz - 22) < 12 && guard++ < 20);
-    }
-    mesh.position.set(px, 0, pz);
+    const mesh = makeMonster(kind, style);
+    mesh.position.set(atX, def.fly ? 2.2 : 0, atZ);
     this.zoneGroup.add(mesh);
-    const hpScale = 1 + (zone.rec || 1) * 0.01;
     const m = {
-      def, mesh,
-      hp: Math.round(def.hp * hpScale), maxHp: Math.round(def.hp * hpScale),
+      def, mesh, kind,
+      hp: def.hp, maxHp: def.hp,
       anchor: mesh.position.clone(),
-      state: 'idle', attackCd: rand(1, 3), wanderT: 0, wanderDir: rand(0, 6.28),
-      dead: false, respawnT: 0, bob: rand(0, 6.28), slowT: 0, hitT: 0, deadT: 0,
+      state: 'idle', attackCd: rand(1, 3), shootCd: rand(1.5, 3), wanderT: 0, wanderDir: rand(0, 6.28),
+      dead: false, respawnT: 0, bob: rand(0, 6.28), slowT: 0, hitT: 0, deadT: 0, bleedT: 0,
       yaw: rand(0, 6.28)
     };
     mesh.rotation.y = m.yaw;
@@ -645,14 +693,38 @@ export class Game {
     if (!z.boss) return;
     const b = z.boss;
     this.bossDead = this.state.bossKilled[z.id] || 0;
-    const mesh = makeMonster(b.type, { scale: (b.scale || 1.5) * 0.86 });
-    const pos = z.id === 'dojo' ? new THREE.Vector3(0, 0, -16) : new THREE.Vector3(0, 0, -26);
+    const kind = b.type === 'bloodSamurai' ? 'bloodSamurai' : b.type;
+    const mesh = makeMonster(kind, { scale: (b.scale || 1.5) * 0.86, eyeColor: 0xff6a5a });
+    const at = b.bossAt || z.bossAt || [0, -24];
+    const pos = new THREE.Vector3(at[0], 0, at[1]);
     mesh.position.copy(pos);
     this.zoneGroup.add(mesh);
     this.boss = {
       def: b, mesh, hp: b.hp, maxHp: b.hp, state: 'idle', patternT: 3, attackCd: 2,
-      anchor: pos.clone(), dead: false, hitT: 0, deadT: 0, phase: 1, yaw: 0, slowT: 0
+      anchor: pos.clone(), dead: false, deadT: 0, respawnT: 0, hitT: 0, phase: 1, yaw: 0, slowT: 0,
+      casting: false, mechanic: b.mechanic || 'generic', yellow: false, cycleT: 0, vulnerable: 1,
+      bleedT: 0, summoned: false, gmT: 0
     };
+    this.ui.hideBossBar();
+  }
+
+  respawnBoss() {
+    const b = this.boss;
+    if (!b) return;
+    b.hp = b.maxHp;
+    b.dead = false;
+    b.deadT = 0;
+    b.respawnT = 0;
+    b.phase = 1;
+    b.yellow = false;
+    b.cycleT = 0;
+    b.summoned = false;
+    b.casting = false;
+    b.vulnerable = 1;
+    b.mesh.position.copy(b.anchor);
+    b.mesh.rotation.set(0, 0, 0);
+    b.mesh.scale.setScalar((b.def.scale || 1.5) * 0.86);
+    if (!b.mesh.parent) this.zoneGroup.add(b.mesh);
     this.ui.hideBossBar();
   }
 
@@ -669,15 +741,18 @@ export class Game {
     this.updatePlayer(dt);
     this.updateMonsters(dt);
     this.updateBoss(dt);
+    this.updateProjectiles(dt);
     this.updateTelegraphs(dt);
     this.updateFields(dt);
     this.updateCamera(dt);
     this.plates.update(this.monsters, this.boss, this.hero, this.state.name, this.state.level);
     this.updateAmbientWorld(dt);
+    this.updateFacilityLabels();
     this.fx.update(dtRaw);
     this.updateCooldowns(dtRaw);
     this.updateProximity();
     this.autoSaveTick(dtRaw);
+    this.checkCraft();
     this._fr = (this._fr || 0) + 1;
     this._ft = (this._ft || 0) + dtRaw;
     if (this._ft >= 1) { this.fps = Math.round(this._fr / this._ft); this._fr = 0; this._ft = 0; }
@@ -693,16 +768,30 @@ export class Game {
     this.attackAnim = Math.max(0, this.attackAnim - dt);
     this.dashT = Math.max(0, this.dashT - dt);
     if (this.buffs.defT > 0) this.buffs.defT -= dt;
+    if (this.buffs.speedT > 0) this.buffs.speedT -= dt;
+    if (this.buffs.healT > 0) {
+      this.buffs.healT -= dt;
+      this.healPlayer(this.buffs.healRate * dt, true);
+    }
+    this.debuffs.slowT = Math.max(0, this.debuffs.slowT - dt);
+    if (this.debuffs.curseT > 0) {
+      this.debuffs.curseT -= dt;
+      this.debuffs.curseTick -= dt;
+      if (this.debuffs.curseTick <= 0) {
+        this.debuffs.curseTick = 1;
+        this.state.hp = Math.max(0, this.state.hp - this.debuffs.curseDps);
+        this.fx.damage(this.hero.position.clone().setY(2.2), Math.round(this.debuffs.curseDps), 'player');
+        if (this.state.hp <= 0) this.onDeath();
+      }
+    }
     this.shake = Math.max(0, this.shake - dt * 3);
     if (this.promptLock > 0) this.promptLock -= dt;
     if (this.portalLock > 0) this.portalLock -= dt;
     if (this.hurtT > 0) this.hurtT -= dt;
-    if (this.boss && this.boss.slowT > 0) this.boss.slowT -= dt;
 
-    // 자연 회복: 체력은 천천히, 마나는 전투 중에도 조금씩
     const s = this.state;
-    if (s.hp < this.maxHp) s.hp = Math.min(this.maxHp, s.hp + this.maxHp * 0.006 * (this.inCombat ? 0.5 : 1.6) * dt);
-    if (s.mp < this.maxMp) s.mp = Math.min(this.maxMp, s.mp + (1.6 + s.stats.int * 0.12) * dt);
+    if (s.hp < this.maxHp) s.hp = Math.min(this.maxHp, s.hp + this.maxHp * 0.004 * (this.inCombat ? 0.5 : 1.6) * dt);
+    if (s.mp < this.maxMp) s.mp = Math.min(this.maxMp, s.mp + (1.8 + s.stats.mp * 0.1) * dt);
     this.ui.updateBars();
   }
 
@@ -712,12 +801,16 @@ export class Game {
       this._saveAcc = 0;
       this.save();
     }
+    this._craftAcc = (this._craftAcc || 0) + dt;
+    if (this._craftAcc > 0.25) {
+      this._craftAcc = 0;
+      this.ui.updateCraft();
+    }
   }
 
   updateAmbientWorld(dt) {
     updateClouds(this.clouds, dt);
     updateAmbient(this.ambient, dt, this.time);
-    // 온천 김, 모닥불 흔들림
     if (this.zoneGroup) {
       this.zoneGroup.traverse((o) => {
         if (o.userData && o.userData.flame) {
@@ -725,20 +818,19 @@ export class Game {
         }
       });
     }
-    if (this.ambient && this.ambient.petal) {
-      const l = this.ambient.petal.material;
-      if (l) l.opacity = 0.55 + Math.sin(this.time * 0.7) * 0.1;
-    }
     if (this.npcs) this.npcs.forEach((n) => { if (n.mark) n.mark.position.y = 2.35 + Math.sin(this.time * 2) * 0.12; });
+    if (this.boss && this.boss.mechanic === 'winterGuardian' && !this.boss.dead) {
+      const core = this.boss.mesh.userData.parts && this.boss.mesh.userData.parts.core;
+      if (core) core.rotation.y += dt * 1.2;
+    }
   }
 
   /* ── 플레이어 ─────────────────────────── */
   updatePlayer(dt) {
-    const s = this.state;
     const hero = this.hero;
     const p = hero.position;
     let mx = 0, mz = 0;
-    if (this.joystick.active) {
+    if (this.joystick && this.joystick.active) {
       mx = this.joystick.dx; mz = this.joystick.dy;
     } else {
       if (this.keys['w'] || this.keys['ArrowUp']) mz -= 1;
@@ -755,7 +847,7 @@ export class Game {
 
     let speed = this.speed;
     if (this.dashT > 0) {
-      speed = 34;
+      speed = this.dashConfig.speed;
       moveDir.copy(this.dashDir);
     }
     if (mag > 0.08 || this.dashT > 0) {
@@ -766,12 +858,9 @@ export class Game {
       this.walking = Math.max(0, (this.walking || 0) - dt * 8);
     }
 
-    /* 쉬프트락: 캐릭터 정면은 항상 카메라가 보는 방향으로 고정.
-       이동은 카메라 기준 전후·좌우(스트레이프), 공격도 정면으로 나간다. */
     const lockYaw = this.cameraYaw + Math.PI;
     if (this.shiftLock !== false) this.heroYaw = this.lerpAngle(this.heroYaw, lockYaw, Math.min(1, dt * 16));
 
-    // 경계·장애물
     const rr = Math.hypot(p.x, p.z);
     const limit = this.zoneRadius || 26;
     if (rr > limit) { p.x *= limit / rr; p.z *= limit / rr; }
@@ -784,7 +873,6 @@ export class Game {
         p.z = c.z + (dz / d) * min;
       }
     }
-    // 몬스터와는 살짝 밀쳐지기만
     for (const m of this.monsters) {
       if (m.dead) continue;
       const dx = p.x - m.mesh.position.x, dz = p.z - m.mesh.position.z;
@@ -807,47 +895,35 @@ export class Game {
 
     hero.position.y = 0;
     hero.rotation.y = this.heroYaw;
-
     this.animateHero(dt);
 
-    // 먼지/꽃잎 발자국
     const w = this.walking || 0;
     if (w > 0.6 && Math.random() < dt * 8) {
       this.fx.petalBurst(new THREE.Vector3(p.x, 0.1, p.z), 0xffe9f0, 2);
     }
   }
 
-  /* ── 전사 모션: 대기 · 걷기 · 3단 콤보 · 대시 · 피격 · 쓰러짐 ── */
   animateHero(dt) {
     const parts = this.hero.userData.parts;
     const w = this.walking || 0;
     const t = this.time;
     const run = w * w;
-
-    // 걷기 위상: 걸음이 빨라질수록 빨라지고, 쉴 때는 천천히 흔들린다
     this.walkPhase += dt * (4.6 + w * 5.6);
     const ph = this.walkPhase;
     const step = Math.sin(ph);
     const step2 = Math.sin(ph * 2);
     const breathe = Math.sin(t * 1.6) * 0.012;
-
-    // 기본 자세로 부드럽게 복귀
     const ease = Math.min(1, dt * 12);
     const to = (obj, prop, target) => { obj[prop] = lerp(obj[prop], target, ease); };
 
-    // 다리
     to(parts.legL.rotation, 'x', step * 0.72 * w + run * 0.08);
     to(parts.legR.rotation, 'x', -step * 0.72 * w - run * 0.08);
     to(parts.legL.rotation, 'z', 0.03 + step2 * 0.03 * w);
     to(parts.legR.rotation, 'z', -0.03 - step2 * 0.03 * w);
-
-    // 팔: 왼팔은 크게, 검을 쥔 오른팔은 무게감 있게
     to(parts.armL.rotation, 'x', -step * 0.62 * w - 0.06 + Math.sin(t * 1.6 + 0.8) * 0.025);
     to(parts.armL.rotation, 'z', 0.08 + w * 0.05);
     to(parts.armR.rotation, 'x', step * 0.2 * w - 0.16);
     to(parts.armR.rotation, 'z', 0.05 + Math.sin(t * 1.4) * 0.02);
-
-    // 몸통·어깨 비틀기, 머리 반대 흔들림
     to(parts.torso.rotation, 'y', -step * 0.13 * w);
     to(parts.torso.rotation, 'z', step * 0.05 * w);
     to(parts.torso.rotation, 'x', 0);
@@ -857,12 +933,9 @@ export class Game {
     to(parts.head.rotation, 'y', -step * 0.05 * w + Math.sin(t * 0.55) * 0.07 * (1 - w));
     to(parts.head.rotation, 'x', -w * 0.05);
     parts.body.position.y = Math.abs(Math.cos(ph)) * 0.055 * w + breathe;
-
-    // 망토: 바람 + 걸음에 따라 펄럭
     parts.cape.rotation.x = 0.12 + w * 0.32 + Math.sin(t * 2.6 + 0.5) * 0.05;
     parts.cape.rotation.z = Math.sin(t * 1.9 + 0.3) * 0.05 + step * 0.04 * w;
 
-    // 공격 모션 (3단 콤보: 횡베기 → 대각베기 → 내려베기)
     if (this.attackAnim > 0) {
       const k = Math.min(1, 1 - this.attackAnim / this.attackDur);
       const e = Math.sin(k * Math.PI);
@@ -898,9 +971,8 @@ export class Game {
       }
     }
 
-    // 대시: 앞으로 숙이며 팔을 뒤로
     if (this.dashT > 0) {
-      const d = Math.min(1, this.dashT / 0.28);
+      const d = Math.min(1, this.dashT / this.dashConfig.dur);
       parts.body.rotation.x = -0.42 * d;
       parts.armL.rotation.x = 1.1 * d;
       parts.armR.rotation.x = 0.9 * d;
@@ -909,7 +981,6 @@ export class Game {
       parts.cape.rotation.x = 0.12 + d * 0.7;
     }
 
-    // 피격: 짧은 움츠림
     if (this.hurtT > 0) {
       const h = this.hurtT / 0.3;
       parts.body.rotation.z = Math.sin(this.hurtT * 42) * 0.1 * h;
@@ -917,7 +988,6 @@ export class Game {
       parts.head.rotation.x = 0.22 * h;
     }
 
-    // 쓰러짐: 옆으로 넘어가며 주저앉음
     if (this.heroDown > 0) {
       this.heroDown = Math.max(0, this.heroDown - dt);
       const fall = 1 - this.heroDown / 0.7;
@@ -955,7 +1025,7 @@ export class Game {
           m.respawnT -= dt;
           if (m.respawnT <= 0) {
             const a = Math.random() * Math.PI * 2, r = rand(2, 9);
-            mesh.position.set(m.anchor.x + Math.cos(a) * r, 0, m.anchor.z + Math.sin(a) * r);
+            mesh.position.set(m.anchor.x + Math.cos(a) * r, m.def.fly ? 2.2 : 0, m.anchor.z + Math.sin(a) * r);
             mesh.scale.setScalar(m.def.scale || 1);
             mesh.rotation.z = 0;
             m.hp = m.maxHp;
@@ -970,31 +1040,49 @@ export class Game {
       }
       m.hitT = Math.max(0, m.hitT - dt);
       if (m.slowT > 0) m.slowT -= dt;
+      if (m.bleedT > 0) {
+        m.bleedT -= dt;
+        m.bleedTick = (m.bleedTick || 0) - dt;
+        if (m.bleedTick <= 0) {
+          m.bleedTick = 1;
+          this.damageMonster(m, Math.max(3, this.atk * 0.12), { silent: true, color: 0xff6a7a });
+        }
+        if (m.dead) continue;
+      }
       const dx = p.x - mesh.position.x, dz = p.z - mesh.position.z;
       const dist = Math.hypot(dx, dz);
       m.bob += dt * 3;
       const parts = mesh.userData.parts || {};
-      const baseY = m.def.fly ? 1.6 + Math.sin(m.bob) * 0.25 : Math.abs(Math.sin(m.bob)) * 0.06;
+      const baseY = m.def.fly ? 2.2 + Math.sin(m.bob) * 0.3 : Math.abs(Math.sin(m.bob)) * 0.06;
 
       if (dist < 14 && dist > 0.1) {
         this.inCombat = true;
         m.state = 'chase';
         const sp = (m.def.speed || 2) * (m.slowT > 0 ? 0.45 : 1);
-        if (dist > 1.35 * (m.def.scale || 1)) {
+        const stop = m.def.ranged ? 9 : 1.35 * (m.def.scale || 1);
+        if (dist > stop) {
           mesh.position.x += (dx / dist) * sp * dt;
           mesh.position.z += (dz / dist) * sp * dt;
           m.yaw = this.lerpAngle(m.yaw, Math.atan2(dx, dz), Math.min(1, dt * 8));
         }
-        m.attackCd -= dt;
-        if (dist < 2.0 + (m.def.scale || 1) * 0.4 && m.attackCd <= 0) {
-          m.attackCd = rand(1.7, 2.6);
-          m.windup = 0.35;
-          m.attackAnim = 0.4;
-        }
-        if (m.windup > 0) {
-          m.windup -= dt;
-          if (m.windup <= 0 && dist < 2.6 + (m.def.scale || 1) * 0.4) {
-            this.hurtPlayer((m.def.atk || 5) * rand(0.85, 1.15), mesh.position);
+        if (m.def.ranged) {
+          m.shootCd -= dt;
+          if (m.shootCd <= 0 && dist < 16) {
+            m.shootCd = rand(2.2, 3.2);
+            this.shootAtPlayer(mesh.position, m.def.atk * 0.8, m.def.type === 'snowman' ? 0xbfe9ff : 0xff7a3a);
+          }
+        } else {
+          m.attackCd -= dt;
+          if (dist < 2.0 + (m.def.scale || 1) * 0.4 && m.attackCd <= 0) {
+            m.attackCd = rand(1.7, 2.6);
+            m.windup = 0.35;
+            m.attackAnim = 0.4;
+          }
+          if (m.windup > 0) {
+            m.windup -= dt;
+            if (m.windup <= 0 && dist < 2.6 + (m.def.scale || 1) * 0.4) {
+              this.hurtPlayer((m.def.atk || 5) * rand(0.85, 1.15), mesh.position, m.def);
+            }
           }
         }
       } else {
@@ -1019,16 +1107,13 @@ export class Game {
       } else {
         mesh.position.y += (baseY - mesh.position.y) * Math.min(1, dt * 10);
       }
-      // 피격 흔들림
       if (m.hitT > 0) {
         const k = m.hitT / 0.18;
         mesh.position.x += Math.sin(m.hitT * 90) * 0.012 * k;
       }
-      // 걷기 흔들
       if (parts.body) {
         parts.body.rotation.z = Math.sin(m.bob * 1.6) * 0.06;
       }
-      // 다리·팔 스윙 (걷기/추격) · 공격 휘두름
       const chase = m.state === 'chase';
       m.walkPh = (m.walkPh || 0) + dt * (chase ? (m.def.speed || 2) * 2.6 : 1.6);
       const sw = Math.sin(m.walkPh) * (chase ? 0.46 : 0.12);
@@ -1058,17 +1143,61 @@ export class Game {
         mesh.position.y += Math.sin(m.attackAnim * 20) * 0.02;
       }
     }
+
+    // 광석 재생
+    for (const ore of this.oreNodes) {
+      if (ore.mined) {
+        ore.respawnT -= dt;
+        if (ore.respawnT <= 0) {
+          ore.mined = false;
+          if (ore.mesh) ore.mesh.visible = true;
+        }
+      }
+    }
+  }
+
+  shootAtPlayer(from, dmg, color) {
+    const geo = new THREE.SphereGeometry(0.22, 8, 6);
+    const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(from.x, 1.5, from.z);
+    this.scene.add(mesh);
+    const target = this.hero.position.clone().setY(1.2);
+    const dir = target.sub(mesh.position).normalize();
+    this.projectiles.push({ mesh, dir, speed: 16, dmg, t: 0 });
+  }
+
+  updateProjectiles(dt) {
+    const p = this.hero.position;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const pr = this.projectiles[i];
+      pr.t += dt;
+      pr.mesh.position.addScaledVector(pr.dir, pr.speed * dt);
+      const d = Math.hypot(pr.mesh.position.x - p.x, pr.mesh.position.z - p.z);
+      if (d < 1.1 && Math.abs(pr.mesh.position.y - 1.2) < 1.6) {
+        this.hurtPlayer(pr.dmg, pr.mesh.position);
+        this.fx.burst(pr.mesh.position, 0xffd0a0, 8, 3);
+        this.scene.remove(pr.mesh);
+        this.projectiles.splice(i, 1);
+      } else if (pr.t > 2.2) {
+        this.scene.remove(pr.mesh);
+        this.projectiles.splice(i, 1);
+      }
+    }
   }
 
   /* ── 보스 ─────────────────────────────── */
   updateBoss(dt) {
     const b = this.boss;
-    if (!b || b.dead) {
-      if (b && b.dead) {
-        b.deadT += dt;
-        b.mesh.rotation.z = lerp(b.mesh.rotation.z, 1.4, Math.min(1, dt * 3));
-        b.mesh.position.y = lerp(b.mesh.position.y, -0.5, Math.min(1, dt * 1.6));
-        if (b.deadT > 2.2) this.ui.hideBossBar();
+    if (!b) return;
+    if (b.dead) {
+      b.deadT += dt;
+      b.mesh.rotation.z = lerp(b.mesh.rotation.z, 1.4, Math.min(1, dt * 3));
+      b.mesh.position.y = lerp(b.mesh.position.y, -0.5, Math.min(1, dt * 1.6));
+      if (b.deadT > 2.2) this.ui.hideBossBar();
+      if (b.respawnT > 0) {
+        b.respawnT -= dt;
+        if (b.respawnT <= 0) this.respawnBoss();
       }
       return;
     }
@@ -1078,17 +1207,46 @@ export class Game {
     const dist = Math.hypot(dx, dz);
     b.hitT = Math.max(0, b.hitT - dt);
     if (b.slowT > 0) b.slowT -= dt;
+    if (b.bleedT > 0) {
+      b.bleedT -= dt;
+      b.bleedTick = (b.bleedTick || 0) - dt;
+      if (b.bleedTick <= 0) {
+        b.bleedTick = 1;
+        this.damageMonster(b, Math.max(5, this.atk * 0.1), { silent: true, color: 0xff6a7a });
+        if (b.dead) return;
+      }
+    }
 
-    if (dist < 26) {
+    // 겨울성의 수호신: 8초 주기로 3초간 노란색 = 딜 타임
+    if (b.mechanic === 'winterGuardian') {
+      b.cycleT += dt;
+      const cycle = 9;
+      if (b.cycleT > cycle) b.cycleT = 0;
+      const yellow = b.cycleT > 6;
+      if (yellow !== b.yellow) {
+        b.yellow = yellow;
+        this.setGuardianColor(b, yellow);
+        if (yellow) {
+          this.ui.toast('큐브가 노란색으로 변했어요! 지금 공격! 🌟', 'good', 1800);
+          audio.sfx('quest');
+        }
+      }
+    }
+    if (b.gmT > 0) {
+      b.gmT -= dt;
+      if (b.gmT <= 0) this.resolveGwangmyeong(b);
+    }
+
+    if (dist < 30) {
       this.inCombat = true;
       this.ui.showBossBar(b);
-      if (b.yaw === undefined) b.yaw = 0;
       b.yaw = this.lerpAngle(b.yaw, Math.atan2(dx, dz), Math.min(1, dt * 4));
       mesh.rotation.y = b.yaw;
       mesh.position.y = Math.sin(this.time * 2) * 0.03;
 
-      // 접근
-      if (dist > 3.2 && !b.casting) {
+      if (b.mechanic === 'winterGuardian' && b.yellow) {
+        // 노란색 동안은 공격하지 않는다 (딜 타임)
+      } else if (dist > 3.2 && !b.casting) {
         const sp = (b.def.scale > 1.7 ? 2.4 : 3.2) * (b.slowT > 0 ? 0.5 : 1);
         mesh.position.x += (dx / dist) * sp * dt;
         mesh.position.z += (dz / dist) * sp * dt;
@@ -1096,13 +1254,12 @@ export class Game {
 
       b.phase = b.hp / b.maxHp < 0.5 ? 2 : 1;
       b.patternT -= dt;
-      if (b.patternT <= 0 && !b.casting) {
-        b.patternT = b.phase === 2 ? rand(2.4, 3.4) : rand(3.2, 4.4);
+      if (b.patternT <= 0 && !b.casting && b.gmT <= 0) {
+        b.patternT = b.phase === 2 ? rand(2.6, 3.6) : rand(3.4, 4.6);
         this.bossPattern(b, dist);
       }
-      // 근접 콤보
       b.attackCd -= dt;
-      if (dist < 3.4 && b.attackCd <= 0 && !b.casting) {
+      if (dist < 3.4 && b.attackCd <= 0 && !b.casting && !(b.mechanic === 'winterGuardian' && b.yellow)) {
         b.attackCd = rand(2.2, 3.2);
         this.bossMelee(b);
       }
@@ -1112,107 +1269,288 @@ export class Game {
     }
   }
 
+  setGuardianColor(b, yellow) {
+    const parts = b.mesh.userData.parts || {};
+    b.mesh.traverse((o) => {
+      if (o.isMesh && o.material && o.material.color) {
+        if (!o.userData._c) o.userData._c = o.material.color.getHex();
+        o.material.color.setHex(yellow ? 0xffe45a : o.userData._c);
+        if (o.material.emissive) {
+          if (!o.userData._e) o.userData._e = o.material.emissive.getHex();
+          o.material.emissive.setHex(yellow ? 0xffc000 : o.userData._e);
+        }
+      }
+    });
+    if (parts.core) parts.core.scale.setScalar(yellow ? 1.6 : 1);
+  }
+
   bossMelee(b) {
     const p = this.hero.position;
     const dx = p.x - b.mesh.position.x, dz = p.z - b.mesh.position.z;
     if (Math.hypot(dx, dz) > 4.2) return;
     this.fx.slash(b.mesh.position, b.yaw, 0xffb7cd, 3.6, 120, 0.3);
-    this.hurtPlayer(b.def.atk * 0.55 * rand(0.9, 1.1), b.mesh.position);
+    this.hurtPlayer(b.def.atk * 0.4, b.mesh.position, b.def);
   }
 
   bossPattern(b, dist) {
+    const mech = b.mechanic;
     const p = this.hero.position.clone();
-    const isSamurai = b.def.type === 'bossSamurai';
-    const patterns = isSamurai
-      ? ['line', 'cone', 'line', 'dashStrike']
-      : ['circle', 'beam', 'charge', 'circle'];
-    let pickIdx = Math.floor(Math.random() * patterns.length);
-    let pat = patterns[pickIdx];
-    if (dist < 4 && (pat === 'beam' || pat === 'charge')) pat = isSamurai ? 'cone' : 'circle';
-
-    b.casting = true;
     const dir = new THREE.Vector3(p.x - b.mesh.position.x, 0, p.z - b.mesh.position.z).normalize();
     const yaw = Math.atan2(dir.x, dir.z);
     audio.sfx('boss');
 
-    if (pat === 'line') {
-      const len = 16, width = 2.6;
-      const center = new THREE.Vector3(b.mesh.position.x + dir.x * len / 2, 0, b.mesh.position.z + dir.z * len / 2);
-      this.telegraphRect(center, yaw, len, width, 1.15, isSamurai ? 0xff8fa8 : 0x9fd8ff, () => {
-        if (this.playerInRect(p, center, yaw, len, width)) {
-          this.hurtPlayer(b.def.atk * 1.4, b.mesh.position);
+    const circleAt = (pos, radius, dur, color, power, after) => {
+      this.telegraphCircle(pos, radius, dur, color, () => {
+        const d = Math.hypot(this.hero.position.x - pos.x, this.hero.position.z - pos.z);
+        if (d < radius) this.hurtPlayer(b.def.atk * power, pos, b.def);
+        this.fx.shockwave(pos, color, radius * 1.1, 0.6);
+        this.shake = 0.5;
+        if (after) after();
+      });
+    };
+    const lineAt = (center, yaw2, len, width, dur, color, power, onHit) => {
+      this.telegraphRect(center, yaw2, len, width, dur, color, () => {
+        if (this.playerInRect(p, center, yaw2, len, width)) this.hurtPlayer(b.def.atk * power, b.mesh.position, b.def);
+        this.fx.beam(new THREE.Vector3(b.mesh.position.x, 0, b.mesh.position.z), center.clone().addScaledVector(dir, len / 2), color, 1.4, 0.35);
+        this.shake = 0.5;
+        if (onHit) onHit();
+      });
+    };
+
+    if (mech === 'armorGoblin') {
+      const pickPat = Math.random();
+      if (pickPat < 0.55) {
+        // 빨간 장판 내려찍기
+        circleAt(p, 4.2, 1.15, 0xff5a4a, 1.5, () => {
+          this.fx.burst(p.clone().setY(1), 0xffb27f, 16, 5);
+        });
+        b.casting = true;
+        setTimeout(() => { b.casting = false; }, 1500);
+      } else {
+        const len = Math.hypot(p.x - b.mesh.position.x, p.z - b.mesh.position.z) + 6;
+        const center = new THREE.Vector3((b.mesh.position.x + p.x) / 2, 0, (b.mesh.position.z + p.z) / 2);
+        lineAt(center, yaw, len, 3.2, 1.0, 0xff7a4a, 1.2, () => {
+          b.mesh.position.set(p.x - dir.x * 2, 0, p.z - dir.z * 2);
+        });
+        b.casting = true;
+        setTimeout(() => { b.casting = false; }, 1350);
+      }
+      if (b.phase === 2 && !b.summoned) {
+        b.summoned = true;
+        const gz = ZONE_BY_ID.goblin;
+        for (let i = 0; i < 2; i++) {
+          const gdef = { type: 'goblin', name: '고블린 졸개', lv: 4, hp: 90, atk: 10, speed: 2.2, exp: 15, gold: 10, drops: [['goblinBlood', 0.5]], scale: 0.9 };
+          this.addMonster(gdef, gz, b.mesh.position.x + rand(-4, 4), b.mesh.position.z + rand(-4, 4));
         }
-        this.fx.beam(new THREE.Vector3(b.mesh.position.x, 0, b.mesh.position.z), center.clone().addScaledVector(dir, len / 2), isSamurai ? 0xffa9bd : 0xbfe9ff, 1.4, 0.35);
-      });
-      setTimeout(() => { b.casting = false; }, 1400);
-    } else if (pat === 'cone') {
-      const radius = 7.5, arc = 150;
-      this.telegraphCone(b.mesh.position.clone(), yaw, radius, arc, 1.0, 0xff8fa8, () => {
-        const dx = this.hero.position.x - b.mesh.position.x;
-        const dz = this.hero.position.z - b.mesh.position.z;
-        const d = Math.hypot(dx, dz);
-        const a = Math.atan2(dx, dz);
-        if (d < radius && Math.abs(this.angDiff(a, yaw)) < (arc * Math.PI / 180) / 2) {
-          this.hurtPlayer(b.def.atk * 1.1, b.mesh.position);
+        this.ui.toast('갑옷 고블린이 졸개를 불러냈어요!', 'warn', 2000);
+      }
+    } else if (mech === 'bloodSamurai') {
+      const roll = Math.random();
+      if (roll < 0.55) {
+        // 일섬: 연속 3회 돌진 선
+        b.casting = true;
+        for (let i = 0; i < 3; i++) {
+          setTimeout(() => {
+            if (b.dead || !this.boss) return;
+            const pp = this.hero.position.clone();
+            const d2 = new THREE.Vector3(pp.x - b.mesh.position.x, 0, pp.z - b.mesh.position.z).normalize();
+            const y2 = Math.atan2(d2.x, d2.z);
+            const len = Math.hypot(pp.x - b.mesh.position.x, pp.z - b.mesh.position.z) + 8;
+            const center = new THREE.Vector3(b.mesh.position.x + d2.x * len / 2, 0, b.mesh.position.z + d2.z * len / 2);
+            this.telegraphRect(center, y2, len, 2.8, 0.65, 0xff8fa8, () => {
+              b.mesh.position.set(pp.x - d2.x * 2, 0, pp.z - d2.z * 2);
+              if (this.playerInRect(this.hero.position, center, y2, len, 2.8)) this.hurtPlayer(b.def.atk * 2.4, b.mesh.position, b.def);
+              this.fx.slash(b.mesh.position, y2, 0xffc2d8, 5, 160, 0.3);
+              this.fx.petalBurst(b.mesh.position.clone().setY(1.4), 0xffa9bd, 22);
+              this.shake = 0.7;
+            });
+            this.ui.toast('일섬! 대시로 피하세요 ⚡', 'warn', 900);
+            audio.sfx('dash');
+          }, i * 850);
         }
-        this.fx.slash(b.mesh.position, yaw, 0xffc2d8, radius, arc, 0.35);
-      });
-      setTimeout(() => { b.casting = false; }, 1250);
-    } else if (pat === 'dashStrike') {
-      const target = p.clone();
-      const center = new THREE.Vector3((b.mesh.position.x + target.x) / 2, 0, (b.mesh.position.z + target.z) / 2);
-      const len = Math.hypot(target.x - b.mesh.position.x, target.z - b.mesh.position.z) + 5;
-      this.telegraphRect(center, yaw, len, 3.0, 1.0, 0xff8fa8, () => {
-        b.mesh.position.x = target.x - dir.x * 1.5;
-        b.mesh.position.z = target.z - dir.z * 1.5;
-        if (this.playerInRect(p, center, yaw, len, 3.0)) this.hurtPlayer(b.def.atk * 1.6, b.mesh.position);
-        this.fx.petalBurst(new THREE.Vector3(b.mesh.position.x, 1.2, b.mesh.position.z), 0xffa9bd, 26);
-        this.fx.slash(b.mesh.position, yaw, 0xffc2d8, 4, 160, 0.3);
-        this.shake = 0.6;
-      });
-      setTimeout(() => { b.casting = false; }, 1250);
-    } else if (pat === 'circle') {
-      const radius = 3.6;
-      this.telegraphCircle(p, radius, 1.35, 0x9fd8ff, () => {
-        const d = Math.hypot(this.hero.position.x - p.x, this.hero.position.z - p.z);
-        if (d < radius) this.hurtPlayer(b.def.atk * 1.2, p);
-        this.fx.shockwave(p, 0xbfe9ff, radius * 1.2, 0.6);
-      });
+        setTimeout(() => { b.casting = false; }, 2700);
+      } else {
+        // 선혈 슬래쉬: 시전 중 딜 타임
+        b.casting = true;
+        b.vulnerable = 1.7;
+        this.telegraphCone(b.mesh.position.clone(), yaw, 8, 160, 2.4, 0xff8fa8, () => {
+          const pa = this.hero.position;
+          const dd = Math.hypot(pa.x - b.mesh.position.x, pa.z - b.mesh.position.z);
+          const aa = Math.atan2(pa.x - b.mesh.position.x, pa.z - b.mesh.position.z);
+          if (dd < 8 && Math.abs(this.angDiff(aa, yaw)) < (160 * Math.PI / 180) / 2) {
+            this.hurtPlayer(b.def.atk * 1.3, b.mesh.position, b.def);
+            this.applyDebuff('bleed', 6, b.def.atk * 0.25);
+          }
+          for (let i = 0; i < 7; i++) {
+            setTimeout(() => {
+              if (this.boss) this.fx.slash(this.hero.position.clone(), yaw + R(-0.5, 0.5), 0xff8fa8, 6, 120, 0.2);
+            }, i * 80);
+          }
+        });
+        this.ui.toast('선혈 슬래쉬 — 지금이 딜 타임! 🌸', 'good', 2200);
+        setTimeout(() => { b.casting = false; b.vulnerable = 1; }, 2600);
+      }
+    } else if (mech === 'titan') {
+      const roll = Math.random();
+      if (roll < 0.45) {
+        circleAt(p, 4.6, 1.25, 0x9fd8ff, 1.6);
+        b.casting = true;
+        setTimeout(() => { b.casting = false; }, 1600);
+      } else if (roll < 0.78) {
+        // 순간이동 후 발밑 장판
+        b.mesh.position.set(p.x + rand(-2, 2), 0, p.z + rand(-2, 2));
+        this.fx.burst(b.mesh.position.clone().setY(1.6), 0xbfe9ff, 20, 5);
+        circleAt(p, 4.0, 0.9, 0xbfe9ff, 1.4);
+        b.casting = true;
+        setTimeout(() => { b.casting = false; }, 1300);
+      } else {
+        const len = Math.hypot(p.x - b.mesh.position.x, p.z - b.mesh.position.z) + 6;
+        const center = new THREE.Vector3((b.mesh.position.x + p.x) / 2, 0, (b.mesh.position.z + p.z) / 2);
+        lineAt(center, yaw, len, 3.0, 1.0, 0x9fd8ff, 1.3, () => {
+          b.mesh.position.set(p.x - dir.x * 1.5, 0, p.z - dir.z * 1.5);
+        });
+        b.casting = true;
+        setTimeout(() => { b.casting = false; }, 1350);
+      }
+    } else if (mech === 'incarnation') {
+      const roll = Math.random();
+      if (roll < 0.3) {
+        // 광명: 뒤를 돌아보지 않으면 즉사급
+        b.casting = true;
+        b.gmT = 2.6;
+        this.ui.gwangmyeong(true);
+        audio.sfx('boss');
+        setTimeout(() => { b.casting = false; }, 2800);
+      } else if (roll < 0.7) {
+        // 파괴광선: 하늘에서 내리꽂히는 원통
+        b.casting = true;
+        for (let i = 0; i < 3; i++) {
+          const spot = this.hero.position.clone().add(new THREE.Vector3(rand(-6, 6), 0, rand(-6, 6)));
+          this.pillarAt(spot, 1.6, 1.3, 0xfff0a8, b.def.atk * 1.4);
+        }
+        setTimeout(() => { b.casting = false; }, 1800);
+      } else {
+        const len = 20, width = 2.6;
+        const center = new THREE.Vector3(b.mesh.position.x + dir.x * len / 2, 0, b.mesh.position.z + dir.z * len / 2);
+        lineAt(center, yaw, len, width, 1.2, 0xfff0a8, 1.5);
+        b.casting = true;
+        setTimeout(() => { b.casting = false; }, 1600);
+      }
+    } else if (mech === 'winterGuardian') {
+      const roll = Math.random();
+      if (roll < 0.5) {
+        circleAt(p, 5.0, 1.2, 0xfff0a0, 1.7);
+      } else {
+        for (let i = 0; i < 3; i++) {
+          const spot = this.hero.position.clone().add(new THREE.Vector3(rand(-7, 7), 0, rand(-7, 7)));
+          circleAt(spot, 3.0, 1.0 + i * 0.15, 0xbfe9ff, 1.3);
+        }
+      }
+      b.casting = true;
+      setTimeout(() => { b.casting = false; }, 1500);
+    } else if (mech === 'abyssGuardian') {
+      const roll = Math.random();
+      if (roll < 0.45) {
+        const len = Math.hypot(p.x - b.mesh.position.x, p.z - b.mesh.position.z) + 6;
+        const center = new THREE.Vector3((b.mesh.position.x + p.x) / 2, 0, (b.mesh.position.z + p.z) / 2);
+        lineAt(center, yaw, len, 3.4, 0.95, 0xff5a3a, 1.5, () => {
+          b.mesh.position.set(p.x - dir.x * 1.5, 0, p.z - dir.z * 1.5);
+        });
+      } else if (b.phase === 2) {
+        // 용암 각성: 발밑 연속 장판
+        for (let i = 0; i < 4; i++) {
+          const spot = this.hero.position.clone().add(new THREE.Vector3(rand(-8, 8), 0, rand(-8, 8)));
+          this.telegraphCircle(spot, 3.4, 1.0 + i * 0.2, 0xff5a3a, () => {
+            if (Math.hypot(this.hero.position.x - spot.x, this.hero.position.z - spot.z) < 3.4) this.hurtPlayer(b.def.atk * 1.1, spot, b.def);
+          });
+        }
+        this.ui.toast('나락화 수호자가 용암으로 각성했습니다!', 'warn', 1800);
+      } else {
+        circleAt(p, 4.4, 1.1, 0xff5a3a, 1.5);
+      }
+      b.casting = true;
       setTimeout(() => { b.casting = false; }, 1600);
-    } else if (pat === 'beam') {
-      const len = 18, width = 1.8;
-      const center = new THREE.Vector3(b.mesh.position.x + dir.x * len / 2, 0, b.mesh.position.z + dir.z * len / 2);
-      this.telegraphRect(center, yaw, len, width, 1.35, 0x9fd8ff, () => {
-        if (this.playerInRect(p, center, yaw, len, width)) this.hurtPlayer(b.def.atk * 1.3, b.mesh.position);
-        this.fx.beam(new THREE.Vector3(b.mesh.position.x, 0, b.mesh.position.z), center.clone().addScaledVector(dir, len / 2), 0xbfe9ff, 1.2, 0.4);
-      });
-      setTimeout(() => { b.casting = false; }, 1650);
-    } else if (pat === 'charge') {
-      const target = p.clone();
-      const len = Math.hypot(target.x - b.mesh.position.x, target.z - b.mesh.position.z) + 3;
-      const center = new THREE.Vector3((b.mesh.position.x + target.x) / 2, 0, (b.mesh.position.z + target.z) / 2);
-      this.telegraphRect(center, yaw, len, 2.4, 1.2, 0xbfe9ff, () => {
-        b.mesh.position.x = target.x - dir.x * 1.2;
-        b.mesh.position.z = target.z - dir.z * 1.2;
-        if (this.playerInRect(p, center, yaw, len, 2.4)) this.hurtPlayer(b.def.atk * 1.15, b.mesh.position);
-        this.fx.shockwave(target, 0xbfe9ff, 4, 0.5);
-        this.shake = 0.45;
-      });
-      setTimeout(() => { b.casting = false; }, 1450);
+    } else {
+      circleAt(p, 4.0, 1.2, 0x9fd8ff, 1.4);
+      b.casting = true;
+      setTimeout(() => { b.casting = false; }, 1500);
     }
   }
 
-  angDiff(a, b) {
-    let d = ((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-    return d;
+  resolveGwangmyeong(b) {
+    this.ui.gwangmyeong(false);
+    const toBoss = new THREE.Vector3(b.mesh.position.x - this.hero.position.x, 0, b.mesh.position.z - this.hero.position.z).normalize();
+    const camFwd = new THREE.Vector3(-Math.sin(this.cameraYaw), 0, -Math.cos(this.cameraYaw));
+    const dot = camFwd.dot(toBoss);
+    const looking = dot > 0.15;
+    this._gmDebug = { camYaw: this.cameraYaw, camFwd: camFwd.toArray(), toBoss: toBoss.toArray(), dot, looking };
+    this.fx.burst(this.hero.position.clone().setY(1.6), 0xfff6c0, 40, 8);
+    if (looking) {
+      this.state.hp = Math.max(0, this.state.hp - 2000);
+      this.fx.damage(this.hero.position.clone().setY(2.4), 2000, 'player');
+      this.ui.toast('광명을 정면으로 맞았습니다! 뒤를 돌아봐야 했어요 ☀️', 'warn', 3000);
+      this.shake = 1.2;
+      this.ui.updateBars();
+      if (this.state.hp <= 0) this.onDeath();
+    } else {
+      this.state.hp = Math.max(0, this.state.hp - 100);
+      this.fx.damage(this.hero.position.clone().setY(2.4), 100, 'player');
+      this.ui.toast('뒤를 돌아봤다! 광명 피해가 100으로 줄었어요 ✅', 'good', 2200);
+      this.ui.updateBars();
+      if (this.state.hp <= 0) this.onDeath();
+    }
   }
 
-  playerInRect(p, center, yaw, len, width) {
-    const dx = p.x - center.x, dz = p.z - center.z;
-    const cos = Math.cos(-yaw), sin = Math.sin(-yaw);
-    const lx = dx * cos - dz * sin;
-    const lz = dx * sin + dz * cos;
-    return Math.abs(lx) < width / 2 && Math.abs(lz) < len / 2;
+  pillarAt(pos, radius, dur, color, power) {
+    const geo = new THREE.CylinderGeometry(radius, radius, 22, 16, 1, true);
+    const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(pos.x, 11, pos.z);
+    this.scene.add(mesh);
+    const ring = new THREE.Mesh(new THREE.CircleGeometry(radius, 20), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(pos.x, 0.07, pos.z);
+    this.scene.add(ring);
+    this.pillars.push({ mesh, ring, t: 0, dur, pos, radius, power, color });
+  }
+
+  updateFields(dt) {
+    // 광선 기둥
+    for (let i = this.pillars.length - 1; i >= 0; i--) {
+      const f = this.pillars[i];
+      f.t += dt;
+      const k = f.t / f.dur;
+      f.mesh.material.opacity = 0.18 + (1 - k) * 0.3;
+      f.mesh.scale.set(1 + k * 0.2, 1, 1 + k * 0.2);
+      if (f.t >= f.dur) {
+        if (Math.hypot(this.hero.position.x - f.pos.x, this.hero.position.z - f.pos.z) < f.radius) {
+          this.hurtPlayer(f.power, f.pos, this.boss ? this.boss.def : null);
+        }
+        this.fx.burst(f.pos.clone().setY(1), f.color, 20, 6);
+        this.scene.remove(f.mesh); this.scene.remove(f.ring);
+        f.mesh.geometry.dispose(); f.mesh.material.dispose();
+        f.ring.geometry.dispose(); f.ring.material.dispose();
+        this.pillars.splice(i, 1);
+      }
+    }
+    // 지속 장판
+    for (let i = this.fields.length - 1; i >= 0; i--) {
+      const f = this.fields[i];
+      f.t += dt;
+      f.tickT -= dt;
+      f.mesh.material.opacity = 0.3 + Math.sin(f.t * 6) * 0.08;
+      f.mesh.rotation.z += dt * 0.4;
+      if (f.tickT <= 0) {
+        f.tickT = f.dur / f.ticks;
+        this.damageInRadius(f.pos, f.radius, f.power, { color: 0xffb27f, kind: 'skill' });
+        this.fx.ring(f.pos, 0xffc2a0, f.radius * 0.9, 0.5, 0.4);
+      }
+      if (f.t >= f.dur) {
+        this.scene.remove(f.mesh);
+        f.mesh.geometry.dispose();
+        f.mesh.material.dispose();
+        this.fields.splice(i, 1);
+      }
+    }
   }
 
   /* ── 예고 장판 ─────────────────────────── */
@@ -1276,26 +1614,16 @@ export class Game {
     }
   }
 
-  /* ── 지속 장판(스킬) ─────────────────────── */
-  updateFields(dt) {
-    for (let i = this.fields.length - 1; i >= 0; i--) {
-      const f = this.fields[i];
-      f.t += dt;
-      f.tickT -= dt;
-      f.mesh.material.opacity = 0.35 + Math.sin(f.t * 6) * 0.08;
-      f.mesh.rotation.z += dt * 0.4;
-      if (f.tickT <= 0) {
-        f.tickT = f.dur / f.ticks;
-        this.damageInRadius(f.pos, f.radius, f.power, { color: 0xffb27f, kind: 'skill' });
-        this.fx.ring(f.pos, 0xffc2a0, f.radius * 0.9, 0.5, 0.4);
-      }
-      if (f.t >= f.dur) {
-        this.scene.remove(f.mesh);
-        f.mesh.geometry.dispose();
-        f.mesh.material.dispose();
-        this.fields.splice(i, 1);
-      }
-    }
+  angDiff(a, b) {
+    return ((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  }
+
+  playerInRect(p, center, yaw, len, width) {
+    const dx = p.x - center.x, dz = p.z - center.z;
+    const cos = Math.cos(-yaw), sin = Math.sin(-yaw);
+    const lx = dx * cos - dz * sin;
+    const lz = dx * sin + dz * cos;
+    return Math.abs(lx) < width / 2 && Math.abs(lz) < len / 2;
   }
 
   /* ── 전투 ─────────────────────────────── */
@@ -1303,25 +1631,29 @@ export class Game {
 
   attack() {
     if (!this.canAct() || this.cd.attack > 0 || this.dashT > 0) return;
-    const s = this.state;
-    this.cd.attack = 0.44;
-    this.attackDur = 0.34;
+    this.cd.attack = this.weaponDef.aspd || 0.44;
+    this.attackDur = Math.min(0.4, this.cd.attack * 0.8);
     this.attackAnim = this.attackDur;
     this.combo = (this.combo + 1) % 3;
-    this.attackStage = this.combo;   // 0 횡베기 · 1 대각베기 · 2 내려베기
+    this.attackStage = this.combo;
     audio.sfx('swing');
 
-    // 쉬프트락: 공격은 항상 카메라가 보는 정면으로
     const yaw = this.heroYaw;
-    const range = 2.5 + (this.weaponDef.len || 1.4) * 0.9;
+    const range = (this.weaponDef.reach || 2.5) + 0.5;
     this.fx.slash(this.hero.position.clone().add(new THREE.Vector3(0, 0.2, 0)), yaw, 0xfff3d6, range + 0.6, 110, 0.24);
-    // 검 궤적 트레일 (콤보마다 방향을 달리)
     if (this.combo === 1) {
       this.fx.slash(this.hero.position.clone().add(new THREE.Vector3(0, 0.7, 0)), yaw + 0.5, 0xffffff, range * 0.9, 80, 0.18);
     } else if (this.combo === 2) {
       this.fx.slash(this.hero.position.clone().add(new THREE.Vector3(0, 0.4, 0)), yaw, 0xffe9b8, range + 0.9, 130, 0.26);
     }
-    this.hitArc(yaw, range + 0.6, this.combo === 2 ? 130 : 115, this.atk * (this.combo === 2 ? 1.3 : 1), { });
+    const weaponBonus = this.weaponDef.bonus || {};
+    this.hitArc(yaw, range + 0.6, this.combo === 2 ? 130 : 115, this.atk * (this.combo === 2 ? 1.3 : 1), {});
+    if (weaponBonus.bleed) {
+      for (const m of this.monsters) {
+        if (!m.dead && Math.hypot(m.mesh.position.x - this.hero.position.x, m.mesh.position.z - this.hero.position.z) < range + 1) m.bleedT = 4;
+      }
+      if (this.boss && !this.boss.dead && Math.hypot(this.boss.mesh.position.x - this.hero.position.x, this.boss.mesh.position.z - this.hero.position.z) < range + 1) this.boss.bleedT = 4;
+    }
   }
 
   hitArc(yaw, radius, arcDeg, power, opts = {}) {
@@ -1373,41 +1705,49 @@ export class Game {
   }
 
   damageMonster(m, power, opts = {}) {
-    const s = this.state;
-    const crit = Math.random() < this.crit;
-    let mult = rand(0.94, 1.06);
-    if (crit) mult *= 1.8;
-    if (this.buffs.defT > 0) mult *= 1.0;
-    let dmg = Math.max(2, power * mult);
     const isBoss = m === this.boss;
-    if (isBoss) dmg *= 1.0;
+    // 겨울성의 수호신: 노란색일 때만 피해
+    if (isBoss && m.mechanic === 'winterGuardian' && !m.yellow) {
+      if (!opts.silent) {
+        this.fx.popup(m.mesh.position.clone().setY(3.2), '면역', 'miss');
+        this.fx.burst(m.mesh.position.clone().setY(2), 0x9fd8ff, 6, 3);
+        audio.sfx('fail');
+      }
+      return;
+    }
+    let mult = rand(0.94, 1.06);
+    const crit = Math.random() < this.crit;
+    if (crit) mult *= 1.8;
+    let dmg = Math.max(2, power * mult);
+    if (isBoss && m.vulnerable && m.vulnerable !== 1) dmg *= m.vulnerable;
+    if (opts.vs && m.def.type === opts.vs) dmg *= opts.mult || 1.5;
     dmg = Math.round(dmg);
     m.hp -= dmg;
     m.hitT = 0.18;
-    if (m.slowT === undefined) m.slowT = 0;
 
     const pos = m.mesh.position.clone();
     pos.y += (m.mesh.userData.height || 1.5) * 0.6;
-    this.fx.damage(pos, dmg, crit ? 'crit' : opts.kind === 'player' ? 'player' : 'normal');
-    this.fx.burst(pos, crit ? 0xfff0a8 : (opts.color || 0xffd6e4), crit ? 16 : 9, 3.2, 0.9, 7);
-    this.fx.hitFlash(m.mesh, 0xffffff, 0.12);
-    audio.sfx(crit ? 'crit' : 'hit');
-    this.hitStop = Math.max(this.hitStop, crit ? 0.06 : 0.035);
-    this.shake = Math.max(this.shake, crit ? 0.32 : 0.14);
-
-    if (opts.lifesteal) {
-      const heal = Math.round(dmg * opts.lifesteal);
-      this.healPlayer(heal);
+    if (!opts.silent) {
+      this.fx.damage(pos, dmg, crit ? 'crit' : opts.kind === 'player' ? 'player' : 'normal');
+      this.fx.burst(pos, crit ? 0xfff0a8 : (opts.color || 0xffd6e4), crit ? 16 : 9, 3.2, 0.9, 7);
+      this.fx.hitFlash(m.mesh, 0xffffff, 0.12);
+      audio.sfx(crit ? 'crit' : 'hit');
+      this.hitStop = Math.max(this.hitStop, crit ? 0.06 : 0.03);
+      this.shake = Math.max(this.shake, crit ? 0.32 : 0.12);
     }
+    if (opts.lifesteal) this.healPlayer(Math.round(dmg * opts.lifesteal));
     if (opts.slow) m.slowT = Math.max(m.slowT, opts.slow);
+    if (opts.bleed) m.bleedT = Math.max(m.bleedT || 0, opts.bleed);
 
     if (m.hp <= 0) this.killMonster(m, isBoss);
   }
 
   killMonster(m, isBoss) {
+    if (m.dead) return;
     if (isBoss) {
       m.dead = true;
       m.deadT = 0;
+      m.respawnT = m.def.respawn || 60;
       const b = m.def;
       this.fx.petalBurst(m.mesh.position.clone().setY(1.5), 0xffc2d8, 40);
       this.fx.shockwave(m.mesh.position, 0xffe4ec, 8, 1.2);
@@ -1415,27 +1755,29 @@ export class Game {
       this.state.gold += b.gold;
       this.fx.popup(m.mesh.position.clone().setY(2.2), '+' + b.gold + ' G', 'gold');
       audio.sfx('levelup');
-      (b.drops || []).forEach(([mat, chance]) => {
-        if (Math.random() < chance) this.addMaterial(mat, 1 + Math.floor(Math.random() * 2));
+      (b.drops || []).forEach((d) => {
+        const [mat, chance, min = 1, max = 2] = d;
+        if (Math.random() < chance) this.addMaterial(mat, ri(min, max));
       });
       this.state.bossKilled[this.state.zone] = (this.state.bossKilled[this.state.zone] || 0) + 1;
       this.ui.hideBossBar();
-      this.ui.bossDefeated(b.name);
+      this.ui.bossDefeated(b.name, this.bossDropHint(b));
       this.questEvent('boss', this.state.zone);
       this.save();
       return;
     }
     m.dead = true;
     m.deadT = 0;
-    m.respawnT = rand(9, 15);
+    m.respawnT = rand(8, 14);
     this.state.kills++;
     this.fx.petalBurst(m.mesh.position.clone().setY(0.9), 0xffd6e4, 12);
     this.giveExp(m.def.exp, m.mesh.position);
     const gold = m.def.gold + Math.floor(Math.random() * 5);
     this.state.gold += gold;
     this.fx.popup(m.mesh.position.clone().setY((m.mesh.userData.height || 1.5) + 0.4), '+' + gold + ' G', 'gold');
-    (m.def.drops || []).forEach(([mat, chance]) => {
-      if (Math.random() < chance) this.addMaterial(mat, 1);
+    (m.def.drops || []).forEach((d) => {
+      const [mat, chance, min = 1, max = 1] = d;
+      if (Math.random() < chance) this.addMaterial(mat, ri(min, max));
     });
     const zone = ZONE_BY_ID[this.state.zone];
     if (zone && zone.skills) {
@@ -1446,11 +1788,12 @@ export class Game {
         }
       }
     }
-    this.questEvent('kill', this.state.zone);
-    if (!this.tipsShown.firstKill) {
-      this.tipsShown.firstKill = true;
-      this.ui.toast('몬스터를 처치하면 재료와 골드를 얻습니다', 'good', 2200);
-    }
+    this.questEvent('kill', { zone: this.state.zone, type: m.def.type });
+    if (ZONE_BY_ID[this.state.zone] && ZONE_BY_ID[this.state.zone].boss && !this.boss) { /* noop */ }
+  }
+
+  bossDropHint(b) {
+    return (b.drops || []).map(([id, ch]) => `${MATERIALS[id] ? MATERIALS[id].icon + MATERIALS[id].name : id} ${Math.round(ch * 100)}%`).join(' · ');
   }
 
   giveExp(amount, pos) {
@@ -1473,7 +1816,6 @@ export class Game {
     }
   }
 
-  /* ── 이름 변경 ─────────────────────────── */
   renamePlayer(raw) {
     const name = String(raw || '').replace(/[<>]/g, '').trim().slice(0, 10);
     if (name.length < 1) return { ok: false, msg: '이름을 한 글자 이상 입력해 주세요' };
@@ -1484,21 +1826,21 @@ export class Game {
     return { ok: true };
   }
 
-  healPlayer(amount) {
+  healPlayer(amount, quiet) {
     const before = this.state.hp;
     this.state.hp = Math.min(this.maxHp, this.state.hp + amount);
     const healed = Math.round(this.state.hp - before);
-    if (healed > 0) {
+    if (healed > 0 && !quiet) {
       this.fx.damage(this.hero.position.clone().setY(2.2), healed, 'heal');
       this.fx.heal(this.hero.position.clone());
     }
   }
 
-  hurtPlayer(amount, source) {
+  hurtPlayer(amount, source, def) {
     if (this.invuln > 0 || this.state.hp <= 0) return;
     let dmg = amount * rand(0.9, 1.1);
-    const def = this.def;
-    dmg *= 1 - def / (def + 55);
+    const defv = this.def;
+    dmg *= 1 - defv / (defv + 90);
     if (this.buffs.defT > 0) dmg *= 0.4;
     dmg = Math.max(1, Math.round(dmg));
     this.state.hp = Math.max(0, this.state.hp - dmg);
@@ -1509,22 +1851,42 @@ export class Game {
     this.fx.hitFlash(this.hero, 0xff8f8f, 0.16);
     audio.sfx('hurt');
     this.ui.updateBars();
+    if (def && def.slow && Math.random() < 0.6) {
+      this.debuffs.slowT = 3;
+      this.fx.popup(this.hero.position.clone().setY(2.6), '슬로우', 'miss');
+    }
+    if (def && def.curse && Math.random() < 0.5) {
+      this.debuffs.curseT = 8;
+      this.debuffs.curseDps = Math.max(2, Math.round(def.atk * 0.22));
+      this.debuffs.curseTick = 1;
+      this.fx.popup(this.hero.position.clone().setY(2.6), '저주!', 'player');
+      this.ui.toast('미라의 저주! 8초 동안 체력이 계속 깎여요 🧻', 'warn', 2000);
+    }
     if (this.state.hp <= 0) this.onDeath();
+  }
+
+  applyDebuff(kind, dur, dps) {
+    if (kind === 'bleed') {
+      this.debuffs.curseT = Math.max(this.debuffs.curseT, dur);
+      this.debuffs.curseDps = Math.max(this.debuffs.curseDps, Math.round(dps));
+      this.debuffs.curseTick = 1;
+    }
   }
 
   onDeath() {
     this.state.hp = Math.round(this.maxHp * 0.5);
     this.state.mp = Math.round(this.maxMp * 0.5);
     this.heroDown = 0.7;
-    this.ui.toast('잠깐 쓰러졌지만… 마을 샘물이 일으켜 줬어요 💧', 'warn', 3200);
-    setTimeout(() => this.enterZone('village'), 700);
+    this.debuffs = { slowT: 0, curseT: 0, curseDps: 0, curseTick: 0 };
+    this.ui.toast('쓰러졌지만… 루나마을의 샘물이 일으켜 줬어요 💧', 'warn', 3200);
+    setTimeout(() => this.enterZone('luna'), 700);
     this.save();
   }
 
   dash() {
     if (!this.canAct() || this.cd.dash > 0 || this.dashT > 0) return;
-    const mx = this.joystick.active ? this.joystick.dx : 0;
-    const mz = this.joystick.active ? this.joystick.dy : 0;
+    const mx = this.joystick && this.joystick.active ? this.joystick.dx : 0;
+    const mz = this.joystick && this.joystick.active ? this.joystick.dy : 0;
     let dir;
     if (Math.hypot(mx, mz) > 0.15) {
       const fwd = new THREE.Vector3(-Math.sin(this.cameraYaw), 0, -Math.cos(this.cameraYaw));
@@ -1534,9 +1896,9 @@ export class Game {
       dir = new THREE.Vector3(Math.sin(this.heroYaw), 0, Math.cos(this.heroYaw));
     }
     this.dashDir = dir;
-    this.dashT = 0.28;
-    this.invuln = 0.5;
-    this.cd.dash = 2.0;
+    this.dashT = this.dashConfig.dur;
+    this.invuln = this.dashConfig.iframes;
+    this.cd.dash = this.dashConfig.cd;
     this.heroYaw = Math.atan2(dir.x, dir.z);
     audio.sfx('dash');
     this.fx.petalBurst(this.hero.position.clone(), 0xffe4ec, 10);
@@ -1557,7 +1919,7 @@ export class Game {
     this.attackStage = 2;
     audio.sfx('skill');
 
-    const yaw = this.heroYaw;   // 스킬도 카메라 정면으로
+    const yaw = this.heroYaw;
     const p = this.hero.position.clone();
 
     switch (sk.type) {
@@ -1591,28 +1953,67 @@ export class Game {
           const mp = m.mesh.position;
           const t = clamp(((mp.x - start.x) * dir.x + (mp.z - start.z) * dir.z), 0, sk.range);
           const cx = start.x + dir.x * t, cz = start.z + dir.z * t;
-          if (Math.hypot(mp.x - cx, mp.z - cz) < sk.width) this.damageMonster(m, this.atk * sk.power, { color: 0xfff0a8 });
+          if (Math.hypot(mp.x - cx, mp.z - cz) < sk.width) {
+            this.damageMonster(m, this.atk * sk.power, { color: 0xfff0a8, bleed: 4 });
+            m.bleedT = 4;
+          }
         }
         this.hero.position.x = clamp(end.x, -this.zoneRadius, this.zoneRadius);
         this.hero.position.z = clamp(end.z, -this.zoneRadius, this.zoneRadius);
+        this.fx.petalBurst(this.hero.position.clone(), 0xffc2d8, 18);
         break;
       }
-      case 'cone':
+      case 'cone': {
         this.fx.slash(p, yaw, 0xffb7cd, sk.radius, sk.arc, 0.35);
         this.fx.petalBurst(p.clone().setY(1.2).add(new THREE.Vector3(Math.sin(yaw) * 3, 0, Math.cos(yaw) * 3)), 0xffc2d8, 24);
-        this.hitArc(yaw, sk.radius, sk.arc, this.atk * sk.power, { lifesteal: sk.lifesteal, color: 0xffb7cd });
+        for (let i = 0; i < (sk.hits || 1); i++) {
+          setTimeout(() => {
+            if (this.state.hp <= 0 || this.paused) return;
+            this.hitArc(this.heroYaw, sk.radius, sk.arc, this.atk * sk.power, { lifesteal: 0.08, color: 0xffb7cd, bleed: 4 });
+            audio.sfx('swing');
+          }, i * 85);
+        }
         break;
+      }
+      case 'storm': {
+        this.buffs.speedT = sk.dur;
+        this.fx.shockwave(p, 0xd8c48a, sk.radius, 0.7);
+        this.fx.petalBurst(p.clone().setY(1), 0xd8c48a, 26);
+        for (let i = 0; i < sk.hits; i++) {
+          setTimeout(() => {
+            if (this.state.hp <= 0 || this.paused) return;
+            this.damageInRadius(this.hero.position.clone(), sk.radius, this.atk * sk.power, { color: 0xd8c48a });
+            this.fx.ring(this.hero.position.clone(), 0xe0cf9a, sk.radius, 0.35, 0.4);
+          }, i * 260);
+        }
+        break;
+      }
       case 'ground': {
-        const center = target ? target.mesh.position.clone() : p.clone().addScaledVector(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 3);
+        const center = p.clone().addScaledVector(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 3);
         center.y = 0;
         const geo = new THREE.CircleGeometry(sk.radius, 28);
-        const m = new THREE.MeshBasicMaterial({ color: 0xffb27f, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false });
-        const mesh = new THREE.Mesh(geo, m);
+        const mm = new THREE.MeshBasicMaterial({ color: 0xffb27f, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false });
+        const mesh = new THREE.Mesh(geo, mm);
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(center.x, 0.06, center.z);
         this.scene.add(mesh);
         this.fields.push({ mesh, pos: center, radius: sk.radius, t: 0, dur: sk.duration, tickT: 0.1, ticks: sk.ticks, power: this.atk * sk.power });
         this.fx.shockwave(center, 0xffb27f, sk.radius, 0.6);
+        break;
+      }
+      case 'beam': {
+        const dir = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+        const center = p.clone().addScaledVector(dir, sk.range / 2);
+        this.fx.beam(p.clone().setY(1.2), center.clone().setY(1.2), 0xfff0a8, 1.8, 0.5);
+        this.fx.shockwave(p, 0xfff0a8, 3, 0.4);
+        const list = this.monsters.filter((m) => !m.dead);
+        if (this.boss && !this.boss.dead) list.push(this.boss);
+        for (const m of list) {
+          const mp = m.mesh.position;
+          const t = clamp(((mp.x - p.x) * dir.x + (mp.z - p.z) * dir.z), 0, sk.range);
+          const cx = p.x + dir.x * t, cz = p.z + dir.z * t;
+          if (Math.hypot(mp.x - cx, mp.z - cz) < sk.width) this.damageMonster(m, this.atk * sk.power, { color: 0xfff0a8 });
+        }
         break;
       }
       case 'wave': {
@@ -1622,15 +2023,28 @@ export class Game {
         break;
       }
       case 'heal':
-        this.healPlayer(this.maxHp * sk.heal);
-        audio.sfx('heal');
+      case 'regen':
+        this.buffs.healT = sk.dur || 2;
+        this.buffs.healRate = (this.maxHp * (sk.heal || 0.3)) / (sk.dur || 2);
+        this.fx.ring(p, 0x8fe0a0, 2.6, 0.8, 0.4);
+        this.ui.toast('재생의 기운이 감돌아요 🌱', 'good', 1400);
         break;
       case 'buff':
         this.buffs.defT = sk.buff.dur;
         this.fx.ring(p, 0xc8b6ff, 3, 0.8, 0.3);
         this.fx.petalBurst(p.clone().setY(1), 0xc8b6ff, 14);
-        this.ui.toast('몸이 단단해졌어요 🛡️', 'good', 1400);
+        this.ui.toast(sk.name === '고무 피부' ? '몸이 고무처럼 늘어났어요 🟣' : '몸이 단단해졌어요 🛡️', 'good', 1400);
         break;
+      case 'gwangmyeong': {
+        const spent = Math.floor(this.state.mp * 0.5);
+        this.state.mp -= spent;
+        const dmg = Math.max(1, spent * 5);
+        this.fx.burst(p.clone().setY(2), 0xfff6c0, 30, 7);
+        this.fx.ring(p, 0xfff6c0, 7, 0.6, 0.3);
+        this.damageInRadius(p, 7, dmg, { color: 0xfff6c0 });
+        this.ui.toast(`광명! 마나 ${spent}을 태워 ${dmg} 피해 ☀️`, 'good', 1600);
+        break;
+      }
       default:
         break;
     }
@@ -1641,7 +2055,7 @@ export class Game {
   usePotion(kind) {
     if (!this.canAct()) return;
     const s = this.state;
-    if ((s.potions[kind] || 0) <= 0) { this.ui.toast(kind === 'hp' ? '회복 물약이 없어요 🍓' : '마나 물약이 없어요 🫐', 'warn', 1300); audio.sfx('fail'); return; }
+    if ((s.potions[kind] || 0) <= 0) { this.ui.toast(kind === 'hp' ? '체력 포션이 없어요 🍓' : '마나 포션이 없어요 🫐', 'warn', 1300); audio.sfx('fail'); return; }
     if (kind === 'hp' && s.hp >= this.maxHp) { this.ui.toast('체력이 가득해요', 'warn', 1000); return; }
     if (kind === 'mp' && s.mp >= this.maxMp) { this.ui.toast('마나가 가득해요', 'warn', 1000); return; }
     s.potions[kind]--;
@@ -1658,7 +2072,7 @@ export class Game {
     this.ui.updateSkillBar();
   }
 
-  /* ── 재료·스킬·제작 ───────────────────── */
+  /* ── 재료·스킬 ───────────────────────────── */
   addMaterial(id, n = 1) {
     const s = this.state;
     s.materials[id] = (s.materials[id] || 0) + n;
@@ -1673,8 +2087,7 @@ export class Game {
     s.skillsOwned.push(id);
     const sk = SKILLS[id];
     if (!sk) return;
-    // 빈 슬롯에 자동 장착
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       if (!s.skillsEquipped[i]) { s.skillsEquipped[i] = id; break; }
     }
     this.ui.toast(`스킬북을 얻었어요! 「${sk.name}」 ${sk.icon}`, 'good', 2800);
@@ -1683,46 +2096,125 @@ export class Game {
     this.save();
   }
 
-  craft(weaponId) {
-    const w = WEAPON_BY_ID[weaponId];
+  /* ── 제작소: 품질 1~100% + 제작 시간 + 재조합 ───────── */
+  craft(id) {
+    const w = WEAPON_BY_ID[id];
     const s = this.state;
     if (!w) return { ok: false, msg: '없는 무기' };
-    if (s.owned.includes(weaponId)) return { ok: false, msg: '이미 가지고 있어요' };
+    if (s.crafting) return { ok: false, msg: '이미 제작 중인 무기가 있어요' };
+    if (s.owned.includes(id)) return { ok: false, msg: '이미 보유 중이에요. 재조합으로 품질을 다시 뽑아 보세요' };
     if (s.level < w.level) return { ok: false, msg: `레벨 ${w.level} 이상 필요해요` };
     if (s.gold < w.cost) return { ok: false, msg: '골드가 부족해요' };
     for (const [mat, n] of Object.entries(w.mats || {})) {
-      if ((s.materials[mat] || 0) < n) return { ok: false, msg: `${MATERIALS[mat].name}이(가) 부족해요` };
+      if ((s.materials[mat] || 0) < n) return { ok: false, msg: `${MATERIALS[mat] ? MATERIALS[mat].name : mat}이(가) 부족해요` };
     }
     s.gold -= w.cost;
     for (const [mat, n] of Object.entries(w.mats || {})) s.materials[mat] -= n;
-    s.owned.push(weaponId);
-    s.enh[weaponId] = 0;
+    const now = Date.now();
+    s.crafting = { id, startedAt: now, endsAt: now + (w.craft || 20) * 1000 };
     audio.sfx('craft');
-    this.ui.toast(`「${w.name}」을(를) 만들었어요! ⚒️`, 'good', 2400);
-    this.questEvent('craft', weaponId);
+    this.ui.toast(`「${w.name}」 제작을 시작했어요 · ${w.craft}초 ⚒️`, 'good', 2200);
     this.ui.updateHUD();
+    this.ui.openPanel('craft');
     this.save();
-    return { ok: true };
+    return { ok: true, id, endsAt: s.crafting.endsAt };
   }
 
-  enhance(weaponId) {
-    const w = WEAPON_BY_ID[weaponId];
+  checkCraft() {
+    const c = this.state.crafting;
+    if (!c) return;
+    if (Date.now() < c.endsAt) return;
+    this.finishCraft();
+  }
+
+  finishCraft() {
+    const c = this.state.crafting;
+    if (!c) return;
+    const w = WEAPON_BY_ID[c.id];
+    this.state.crafting = null;
+    const q = ri(1, 100);
+    this.state.owned.push(c.id);
+    this.state.qual[c.id] = q;
+    this.state.enh[c.id] = 0;
+    audio.sfx('levelup');
+    const good = q >= 85 ? '전설급!' : q >= 70 ? '훌륭해요!' : q >= 40 ? '쓸 만해요' : '아쉽네요…';
+    this.ui.craftComplete(w, q, good);
+    this.questEvent('craft', c.id);
+    this.ui.updateHUD();
+    if (this.ui.panel === 'craft') this.ui.openPanel('craft');
+    this.save();
+  }
+
+  craftNow(id) {
+    // 디버그/테스트: 즉시 완성
+    if (this.state.crafting) this.finishCraft();
+    const r = this.craft(id);
+    if (r.ok) this.finishCraft();
+    return r;
+  }
+
+  recombine(id) {
+    const w = WEAPON_BY_ID[id];
     const s = this.state;
-    if (!w || !s.owned.includes(weaponId)) return { ok: false, msg: '없는 무기예요' };
-    const cur = s.enh[weaponId] || 0;
-    if (cur >= MAX_ENHANCE) return { ok: false, msg: '+10이 최대예요' };
+    if (!w || !s.owned.includes(id)) return { ok: false, msg: '없는 무기예요' };
+    if (s.crafting) return { ok: false, msg: '제작 중에는 재조합할 수 없어요' };
+    const cost = RECOMBINE_COST(w);
+    if (s.gold < cost) return { ok: false, msg: `골드가 부족해요 (${cost.toLocaleString()}G)` };
+    s.gold -= cost;
+    const before = s.qual[id] || 100;
+    const q = ri(1, 100);
+    s.qual[id] = q;
+    audio.sfx('enhance');
+    this.ui.toast(`재조합! 품질 ${before}% → ${q}%${q > before ? ' (상승!)' : q < before ? ' (하락…)' : ''}`, q >= before ? 'good' : 'warn', 2600);
+    if (s.weapon === id) setHeroWeapon(this.hero, this.weaponDef, this.enh);
+    this.ui.updateHUD();
+    this.ui.openPanel('craft');
+    this.save();
+    return { ok: true, quality: q, before };
+  }
+
+  /* ── 강화소 ───────────────────────────── */
+  enhance(id, useProtect) {
+    const w = WEAPON_BY_ID[id];
+    const s = this.state;
+    if (!w || !s.owned.includes(id)) return { ok: false, msg: '없는 무기예요' };
+    const cur = s.enh[id] || 0;
+    if (cur >= MAX_ENHANCE) return { ok: false, msg: `+${MAX_ENHANCE}이 최대예요` };
     const cost = enhanceCost(w, cur);
     if (s.gold < cost.gold) return { ok: false, msg: '골드가 부족해요' };
-    if ((s.materials.stone || 0) < cost.stone) return { ok: false, msg: '강화석이 부족해요' };
+    if ((s.materials.stone || 0) < cost.stone) return { ok: false, msg: '돌이 부족해요' };
     s.gold -= cost.gold;
     s.materials.stone -= cost.stone;
-    s.enh[weaponId] = cur + 1;
-    audio.sfx('enhance');
-    this.ui.toast(`「${w.name}」 +${cur + 1} 강화 성공! ✨`, 'good', 2200);
-    if (s.weapon === weaponId) setHeroWeapon(this.hero, w, s.enh[weaponId]);
+    const rate = enhanceRate(cur);
+    const roll = Math.random();
+    let result;
+    let protectedUsed = false;
+    if (roll < rate.success) {
+      s.enh[id] = cur + 1;
+      result = 'success';
+    } else if (roll < rate.success + rate.stay) {
+      result = 'stay';
+    } else if (useProtect && (s.items.protect || 0) > 0) {
+      s.items.protect--;
+      protectedUsed = true;
+      result = 'protected';
+    } else {
+      s.enh[id] = Math.max(0, cur - 1);
+      result = 'drop';
+    }
+    audio.sfx(result === 'success' ? 'enhance' : result === 'drop' ? 'fail' : 'uiux');
+    if (s.weapon === id) setHeroWeapon(this.hero, w, s.enh[id]);
+    const msg = {
+      success: `「${w.name}」 +${s.enh[id]} 강화 성공! ✨`,
+      stay: `「${w.name}」 강화 유지… (${cur}강 그대로)`,
+      protected: `하락 방지권으로 +${cur} 유지! 🧿`,
+      drop: `강화 실패… +${cur} → +${s.enh[id]} 하락 💥`
+    }[result];
+    this.ui.toast(msg, result === 'success' || result === 'protected' ? 'good' : 'warn', 2400);
     this.ui.updateHUD();
+    this.ui.openPanel('enhance');
     this.save();
-    return { ok: true };
+    return { ok: true, result, from: cur, to: s.enh[id], protectedUsed };
   }
 
   equipWeapon(id) {
@@ -1731,7 +2223,7 @@ export class Game {
     s.weapon = id;
     setHeroWeapon(this.hero, this.weaponDef, this.enh);
     audio.sfx('pickup');
-    this.ui.toast(`「${this.weaponDef.name}」${this.enh ? ' +' + this.enh : ''} 장착`, 'good', 1600);
+    this.ui.toast(`「${this.weaponDef.name}」 품질 ${this.quality}%${this.enh ? ' +' + this.enh : ''} 장착`, 'good', 1800);
     this.ui.updateHUD();
     this.save();
   }
@@ -1762,17 +2254,33 @@ export class Game {
     this.save();
   }
 
+  useForgetSoup() {
+    const s = this.state;
+    if ((s.items.soup || 0) <= 0) return { ok: false, msg: '망각의 스프가 없어요' };
+    const total = s.stats.hp + s.stats.atk + s.stats.def + s.stats.mp;
+    if (total <= 0) return { ok: false, msg: '초기화할 스탯이 없어요' };
+    s.items.soup--;
+    s.sp += total;
+    s.stats = { hp: 0, atk: 0, def: 0, mp: 0 };
+    s.hp = Math.min(s.hp, this.maxHp);
+    s.mp = Math.min(s.mp, this.maxMp);
+    audio.sfx('quest');
+    this.ui.toast(`스탯을 초기화했어요. 포인트 ${total}개를 돌려받았어요 🍲`, 'good', 2600);
+    this.ui.updateHUD();
+    this.ui.openPanel('inv');
+    this.save();
+    return { ok: true, refunded: total };
+  }
+
+  /* ── 잡화점 ───────────────────────────── */
   buy(itemId) {
     const s = this.state;
-    let item = SHOP.find((x) => x.id === itemId);
-    if (!item && SHOP_MATS.includes(itemId)) {
-      const m = MATERIALS[itemId];
-      item = { id: itemId, name: m.name, icon: m.icon, price: m.price, kind: 'material', mat: itemId };
-    }
+    const item = SHOP_ITEMS.find((x) => x.id === itemId);
     if (!item) return { ok: false, msg: '없는 물건' };
     if (s.gold < item.price) return { ok: false, msg: '골드가 부족해요' };
     s.gold -= item.price;
     if (item.kind === 'potion') s.potions[item.potion] = (s.potions[item.potion] || 0) + 1;
+    else if (item.kind === 'item') s.items[item.item] = (s.items[item.item] || 0) + 1;
     else if (item.kind === 'material') s.materials[item.mat] = (s.materials[item.mat] || 0) + 1;
     audio.sfx('coin');
     this.ui.updateHUD();
@@ -1780,16 +2288,143 @@ export class Game {
     return { ok: true, name: item.name };
   }
 
-  rest() {
+  /* ── 전당포 ───────────────────────────── */
+  sellMaterial(id, qty) {
     const s = this.state;
-    s.hp = this.maxHp;
-    s.mp = this.maxMp;
-    this.fx.heal(this.hero.position.clone());
-    this.fx.ring(this.hero.position, 0xfff0c0, 4, 0.9, 0.3);
-    audio.sfx('heal');
-    this.ui.toast('모닥불 곁에서 잠깐 쉬었어요. 체력과 마나가 가득 찼어요 🔥', 'good', 2400);
+    const n = Math.min(s.materials[id] || 0, Math.max(1, qty || 1));
+    if (n <= 0) return { ok: false, msg: '팔 것이 없어요' };
+    const gold = (MATERIALS[id] ? MATERIALS[id].price : 10) * n;
+    s.materials[id] -= n;
+    if (s.materials[id] <= 0) delete s.materials[id];
+    s.gold += gold;
+    s.sellCount = (s.sellCount || 0) + 1;
+    audio.sfx('coin');
+    this.ui.toast(`${MATERIALS[id].icon} ${MATERIALS[id].name} ${n}개 판매 +${gold.toLocaleString()}G`, 'good', 1800);
+    this.questEvent('sell', n);
     this.ui.updateHUD();
+    this.ui.openPanel('pawn');
     this.save();
+    return { ok: true, gold };
+  }
+
+  sellWeaponItem(id) {
+    const s = this.state;
+    const w = WEAPON_BY_ID[id];
+    if (!w || !s.owned.includes(id) || id === s.weapon) return { ok: false, msg: '장착 중이거나 없는 무기예요' };
+    const q = s.qual[id] || 100;
+    const gold = Math.round(w.cost * 0.45 * qualityMult(q) + 100);
+    s.owned = s.owned.filter((x) => x !== id);
+    delete s.qual[id];
+    delete s.enh[id];
+    s.gold += gold;
+    s.sellCount = (s.sellCount || 0) + 1;
+    audio.sfx('coin');
+    this.ui.toast(`「${w.name}」 판매 +${gold.toLocaleString()}G`, 'good', 1800);
+    this.questEvent('sell', 1);
+    this.ui.updateHUD();
+    this.ui.openPanel('pawn');
+    this.save();
+    return { ok: true, gold };
+  }
+
+  /* ── 조합소 ───────────────────────────── */
+  alchemy(recipeId) {
+    const r = ALCHEMY.find((x) => x.id === recipeId);
+    const s = this.state;
+    if (!r) return { ok: false, msg: '없는 조합' };
+    if (s.gold < (r.gold || 0)) return { ok: false, msg: '골드가 부족해요' };
+    for (const [mat, n] of Object.entries(r.mats || {})) {
+      if ((s.materials[mat] || 0) < n) return { ok: false, msg: `${MATERIALS[mat].name}이(가) 부족해요` };
+    }
+    s.gold -= r.gold || 0;
+    for (const [mat, n] of Object.entries(r.mats || {})) s.materials[mat] -= n;
+    const out = r.out;
+    if (out.kind === 'potion') s.potions[out.potion] = (s.potions[out.potion] || 0) + out.n;
+    else if (out.kind === 'item') s.items[out.item] = (s.items[out.item] || 0) + out.n;
+    else if (out.kind === 'material') s.materials[out.mat] = (s.materials[out.mat] || 0) + out.n;
+    audio.sfx('craft');
+    this.ui.toast(`${r.icon} ${r.name} ×${out.n} 조합 완료!`, 'good', 2000);
+    this.ui.updateHUD();
+    this.ui.openPanel('alchemy');
+    this.save();
+    return { ok: true };
+  }
+
+  /* ── 분해소 ───────────────────────────── */
+  salvage(id) {
+    const s = this.state;
+    const w = WEAPON_BY_ID[id];
+    if (!w || !s.owned.includes(id) || id === s.weapon) return { ok: false, msg: '장착 중이거나 없는 무기예요' };
+    const out = salvageWeapon(w);
+    s.owned = s.owned.filter((x) => x !== id);
+    delete s.qual[id];
+    delete s.enh[id];
+    for (const [k, n] of Object.entries(out.mats)) s.materials[k] = (s.materials[k] || 0) + n;
+    s.gold += out.gold;
+    audio.sfx('craft');
+    const labels = Object.entries(out.mats).map(([k, n]) => `${MATERIALS[k].icon}${MATERIALS[k].name} ×${n}`).join(' ');
+    this.ui.toast(`「${w.name}」 분해 → ${labels} +${out.gold.toLocaleString()}G`, 'good', 2400);
+    this.ui.updateHUD();
+    this.ui.openPanel('salvage');
+    this.save();
+    return { ok: true, ...out };
+  }
+
+  salvageMaterial(id, qty) {
+    const s = this.state;
+    const n = Math.min(s.materials[id] || 0, Math.max(1, qty || 1));
+    if (n <= 0) return { ok: false, msg: '분해할 것이 없어요' };
+    const gold = Math.round((MATERIALS[id].price * 0.5) * n);
+    s.materials[id] -= n;
+    if (s.materials[id] <= 0) delete s.materials[id];
+    s.gold += gold;
+    audio.sfx('coin');
+    this.ui.toast(`${MATERIALS[id].name} ${n}개 분해 +${gold.toLocaleString()}G`, 'good', 1800);
+    this.ui.updateHUD();
+    this.ui.openPanel('salvage');
+    this.save();
+    return { ok: true, gold };
+  }
+
+  /* ── 1일 보상 · 대시 업그레이드 · 귀환 ───────────── */
+  claimDaily() {
+    const s = this.state;
+    const today = kstDate();
+    if (s.daily === today) return { ok: false, msg: '오늘은 이미 받았어요. 내일 다시 와요!', claimed: false };
+    s.daily = today;
+    s.gold += DAILY_REWARD;
+    audio.sfx('levelup');
+    this.fx.popup(this.hero.position.clone().setY(2.6), `+${DAILY_REWARD.toLocaleString()} G`, 'gold');
+    this.ui.toast(`1일 보상! 🎁 +${DAILY_REWARD.toLocaleString()} G`, 'good', 2600);
+    this.ui.updateHUD();
+    this.ui.openPanel('daily');
+    this.save();
+    return { ok: true, gold: DAILY_REWARD };
+  }
+
+  dailyAvailable() { return this.state.daily !== kstDate(); }
+
+  upgradeDash() {
+    const s = this.state;
+    if (s.dashUpgraded) return { ok: false, msg: '이미 업그레이드했어요' };
+    if (s.gold < DASH_UPGRADE_COST) return { ok: false, msg: `골드가 부족해요 (${DASH_UPGRADE_COST.toLocaleString()}G)` };
+    s.gold -= DASH_UPGRADE_COST;
+    s.dashUpgraded = true;
+    this.dashConfig = { ...DASH_UPGRADE };
+    audio.sfx('levelup');
+    this.ui.toast('대시 업그레이드! 더 빠르고 멀리, 쿨타임도 짧아졌어요 💨', 'good', 2800);
+    this.ui.updateHUD();
+    this.ui.openPanel('dash');
+    this.save();
+    return { ok: true };
+  }
+
+  returnToTown() {
+    if (this.state.zone === 'luna') { this.ui.toast('이미 루나마을에 있어요 🏡', 'warn', 1400); return; }
+    if (this.zoneChanging) return;
+    audio.sfx('dash');
+    this.ui.toast('루나마을로 귀환합니다 🏡', 'good', 1600);
+    this.enterZone('luna');
   }
 
   /* ── 퀘스트 ───────────────────────────── */
@@ -1800,7 +2435,10 @@ export class Game {
     if (!q) return;
     const g = q.goal;
     if (g.kind !== kind) return;
-    if (kind === 'kill' && g.zone !== value) return;
+    if (kind === 'kill') {
+      if (g.zone !== value.zone) return;
+      if (g.type && g.type !== value.type) return;
+    }
     if (kind === 'boss' && g.zone !== value) return;
     if (kind === 'craft' && g.weapon !== value) return;
     this.state.questProgress++;
@@ -1821,6 +2459,7 @@ export class Game {
     s.exp += q.reward.exp || 0;
     if (q.reward.items) for (const [m, n] of Object.entries(q.reward.items)) s.materials[m] = (s.materials[m] || 0) + n;
     if (q.reward.potions) for (const [k, n] of Object.entries(q.reward.potions)) s.potions[k] = (s.potions[k] || 0) + n;
+    if (q.reward.tickets) for (const [k, n] of Object.entries(q.reward.tickets)) s.items[k] = (s.items[k] || 0) + n;
     if (q.reward.skills) q.reward.skills.forEach((sk) => this.learnSkill(sk));
     s.questIndex++;
     s.questProgress = 0;
@@ -1830,7 +2469,6 @@ export class Game {
     this.ui.updateHUD();
     this.ui.updateSkillBar();
     this.save();
-    // 다음 퀘스트 안내
     setTimeout(() => {
       if (this.quest) this.ui.toast(`새 퀘스트: ${this.quest.title}`, 'good', 2600);
     }, 1800);
@@ -1841,54 +2479,60 @@ export class Game {
     if (this.paused || this.zoneChanging) return;
     const p = this.hero.position;
     let near = null;
-    if (this.state.zone === 'village') {
+    if (this.state.zone === 'luna') {
       for (const n of this.npcs || []) {
         const d = Math.hypot(n.mesh.position.x - p.x, n.mesh.position.z - p.z);
-        if (d < n.r) { near = { type: n.kind, label: n.label, action: () => this.talkTo(n.kind) }; break; }
+        if (d < n.r) { near = { type: n.kind, label: n.label, action: () => this.talkTo(n.kind, n.panel) }; break; }
       }
-      if (!near) {
-        // 모닥불
-        const fire = this.zoneGroup && this.zoneGroup.children.find((c) => c.userData && c.userData.flame);
-        if (fire) {
-          const d = Math.hypot(fire.position.x - p.x, fire.position.z - p.z);
-          if (d < 3.2) near = { type: 'rest', label: '모닥불에서 쉬기', action: () => this.rest() };
-        }
+    }
+    if (!near && this.oreNodes) {
+      for (const ore of this.oreNodes) {
+        if (ore.mined) continue;
+        const d = Math.hypot(ore.x - p.x, ore.z - p.z);
+        if (d < 3.0) { near = { type: 'ore', label: '광석 캐기 ⛏️', action: () => this.mine(ore) }; break; }
       }
     }
     if (!near && this.zonePortals) {
       for (const pt of this.zonePortals) {
         const d = Math.hypot(pt.x - p.x, pt.z - p.z);
         if (d < 4.8 && this.portalLock <= 0) {
-          // 문을 직접 걸어 들어가면 다음 구역으로 이어진다
           this.enterZone(pt.to, false, this.state.zone);
           return;
         }
       }
     }
-    if (JSON.stringify(near && near.type + near.label) !== JSON.stringify(this._nearKey)) {
-      this._nearKey = near && near.type + near.label;
+    const key = near && near.type + near.label;
+    if (key !== this._nearKey) {
+      this._nearKey = key;
       this.near = near;
       this.ui.setPrompt(near);
     }
   }
 
-  patMonster(m) {
-    if (m.dead) return;
-    this.fx.petalBurst(m.mesh.position.clone().setY(1), 0xffd6e4, 8);
-    this.fx.damage(m.mesh.position.clone().setY(1.8), '💗', 'heal');
+  mine(ore) {
+    if (ore.mined) return;
+    const zone = ZONE_BY_ID[this.state.zone];
+    const table = (zone && zone.ores && zone.ores.types) || [['iron', 0.6], ['goldOre', 0.3], ['diamond', 0.1]];
+    const roll = Math.random();
+    let acc = 0, mat = table[0][0];
+    for (const [id, ch] of table) { acc += ch; if (roll <= acc) { mat = id; break; } }
+    const n = ri(1, mat === 'diamond' ? 1 : 2);
+    ore.mined = true;
+    ore.respawnT = 25;
+    if (ore.mesh) ore.mesh.visible = false;
+    this.addMaterial(mat, n);
     audio.sfx('pickup');
+    this.fx.burst(new THREE.Vector3(ore.x, 1, ore.z), 0xcfd8e3, 14, 4);
+    this.ui.toast(`${MATERIALS[mat].icon} ${MATERIALS[mat].name} ×${n} 채굴!`, 'good', 1600);
+    this.questEvent('mine', n);
   }
 
-  talkTo(kind) {
-    if (kind === 'luna') {
-      this.ui.openQuest();
-    } else if (kind === 'popo') {
-      this.ui.openPanel('forge');
-    } else if (kind === 'shop') {
-      this.ui.openPanel('shop');
-    } else if (kind === 'market') {
-      this.ui.openPanel('market');
-    }
+  talkTo(kind, panel) {
+    if (kind === 'guide') this.ui.openQuest();
+    else if (kind === 'market') { this.ui.openPanel('market'); this.refreshMarket(); }
+    else if (kind === 'daily') this.ui.openPanel('daily');
+    else if (kind === 'dashMaster') this.ui.openPanel('dash');
+    else this.ui.openPanel(panel || 'craft');
   }
 
   interact() {
@@ -1902,7 +2546,48 @@ export class Game {
     this.enterZone(zoneId, false, this.state.zone);
   }
 
+  /* ── 시설 이름 라벨 ───────────────────── */
+  buildFacilityLabels() {
+    const layer = document.getElementById('plateLayer');
+    this.facLabels = FACILITIES.map((f) => {
+      const el = document.createElement('div');
+      el.className = 'faclabel';
+      el.innerHTML = `<b>${f.icon} ${f.name}</b><small>${f.desc}</small>`;
+      layer.appendChild(el);
+      return { f, el };
+    });
+  }
+
+  updateFacilityLabels() {
+    if (!this.facLabels || !this.facLabels.length) return;
+    const show = this.state.zone === 'luna';
+    const w = window.innerWidth, h = window.innerHeight;
+    const v = new THREE.Vector3();
+    for (const { f, el } of this.facLabels) {
+      if (!show) { el.style.display = 'none'; continue; }
+      v.set(f.x, 2.9, f.z).project(this.camera);
+      if (v.z > 1) { el.style.display = 'none'; continue; }
+      const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
+      const d = Math.hypot(f.x - this.hero.position.x, f.z - this.hero.position.z);
+      if (d > 46) { el.style.display = 'none'; continue; }
+      el.style.display = 'block';
+      el.style.transform = `translate(-50%,-100%) translate(${x}px,${y}px)`;
+      el.style.opacity = String(clamp(1.2 - d / 50, 0.25, 1));
+    }
+  }
+
   /* ── 카메라 ───────────────────────────── */
+  snapCamera() {
+    const p = this.hero.position;
+    const cp = Math.cos(this.cameraPitch);
+    this.camera.position.set(
+      p.x + Math.sin(this.cameraYaw) * this.cameraDist * cp,
+      p.y + 1.3 + Math.sin(this.cameraPitch) * this.cameraDist,
+      p.z + Math.cos(this.cameraYaw) * this.cameraDist * cp
+    );
+    this.camera.lookAt(p.x, p.y + 3.2, p.z);
+  }
+
   updateCamera(dt) {
     const p = this.hero.position;
     const targetYaw = this.cameraYaw;
@@ -1920,7 +2605,7 @@ export class Game {
       this.camera.position.x += (Math.random() - 0.5) * shakeAmt;
       this.camera.position.y += (Math.random() - 0.5) * shakeAmt;
     }
-    this.camTarget.set(p.x, p.y + 1.55, p.z);
+    this.camTarget.set(p.x, p.y + 3.2, p.z);
     this.camera.lookAt(this.camTarget);
     if (this.camera.position.y < 1.4) this.camera.position.y = 1.4;
   }
@@ -1942,7 +2627,7 @@ export class Game {
       this.cameraYaw -= dx * 0.006;
       this.cameraPitch = clamp(this.cameraPitch + dy * 0.003, 0.12, 1.05);
     });
-    const end = (e) => {
+    const end = () => {
       if (!dragging) return;
       dragging = false;
       if (moved < 8) this.attack();
@@ -1958,8 +2643,10 @@ export class Game {
       if (e.key === '1') this.castSkill(0);
       if (e.key === '2') this.castSkill(1);
       if (e.key === '3') this.castSkill(2);
+      if (e.key === '4') this.castSkill(3);
       if (e.key === 'q') this.usePotion('hp');
       if (e.key === 'e') this.usePotion('mp');
+      if (e.key === 'r') this.returnToTown();
       if (e.key === 'Escape') this.ui.closeAll();
     });
     window.addEventListener('keyup', (e) => { this.keys[e.key.toLowerCase()] = false; });
@@ -1989,7 +2676,10 @@ export class Game {
       state: () => g.state,
       set: (patch) => { Object.assign(g.state, patch); g.ui.updateHUD(); g.ui.updateSkillBar(); },
       grant: (mats = {}, gold = 0) => {
-        for (const [k, v] of Object.entries(mats)) g.state.materials[k] = (g.state.materials[k] || 0) + v;
+        for (const [k, v] of Object.entries(mats)) {
+          if (k === 'protect' || k === 'soup') g.state.items[k] = (g.state.items[k] || 0) + v;
+          else g.state.materials[k] = (g.state.materials[k] || 0) + v;
+        }
         g.state.gold += gold;
         g.ui.updateHUD();
       },
@@ -2005,19 +2695,35 @@ export class Game {
       cast: (i) => g.castSkill(i),
       dash: () => g.dash(),
       travel: (z) => g.travel(z),
+      enter: (z) => g.enterZone(z, true),
+      enterFrom: (z, from) => g.enterZone(z, true, from),
       craft: (id) => g.craft(id),
-      enhance: (id) => g.enhance(id),
+      craftNow: (id) => g.craftNow(id),
+      finishCraft: () => g.finishCraft(),
+      recombine: (id) => g.recombine(id),
+      enhance: (id, p) => g.enhance(id, p),
       equip: (id) => g.equipWeapon(id),
       equipSkill: (slot, id) => g.equipSkill(slot, id),
       learnSkill: (id) => g.learnSkill(id),
       potion: (k) => g.usePotion(k),
       buy: (id) => g.buy(id),
+      sell: (id, n) => g.sellMaterial(id, n),
+      alchemy: (id) => g.alchemy(id),
+      salvage: (id) => g.salvage(id),
+      daily: () => g.claimDaily(),
+      upgradeDash: () => g.upgradeDash(),
+      returnTown: () => g.returnToTown(),
+      resetStats: () => g.useForgetSoup(),
+      setQuality: (id, q) => { g.state.qual[id] = q; if (g.state.weapon === id) setHeroWeapon(g.hero, g.weaponDef, g.enh); g.ui.updateHUD(); },
+      setEnh: (id, n) => { g.state.enh[id] = n; if (g.state.weapon === id) setHeroWeapon(g.hero, g.weaponDef, g.enh); g.ui.updateHUD(); },
+      questJump: (i) => { g.state.questIndex = i; g.state.questProgress = 0; g.ui.updateQuest(); },
+      questEvent: (kind, v) => g.questEvent(kind, v),
       killNearby: (n = 99) => {
         let count = 0;
         for (const m of g.monsters) {
           if (!m.dead && count < n) {
             const d = Math.hypot(m.mesh.position.x - g.hero.position.x, m.mesh.position.z - g.hero.position.z);
-            if (d < 14) { m.hp = 1; g.damageMonster(m, 99999, {}); count++; }
+            if (d < 16) { m.hp = 1; g.damageMonster(m, 999999, {}); count++; }
           }
         }
         return count;
@@ -2030,24 +2736,52 @@ export class Game {
         });
       },
       hurtBoss: (amt) => { if (g.boss && !g.boss.dead) g.damageMonster(g.boss, amt, {}); },
-      bossInfo: () => (g.boss ? { hp: g.boss.hp, maxHp: g.boss.maxHp, dead: g.boss.dead, casting: !!g.boss.casting, pos: g.boss.mesh.position.toArray() } : null),
+      forcePattern: () => { if (g.boss && !g.boss.dead) g.bossPattern(g.boss, 10); },
+      forceGwangmyeong: () => { if (g.boss) { g.boss.gmT = 0.4; g.ui.gwangmyeong(true); } },
+      setGuardianCycle: (t) => { if (g.boss) { g.boss.cycleT = t; } },
+      bossYellow: () => !!(g.boss && g.boss.yellow),
+      nearestFacility: () => { let best = null, bd = 1e9; for (const f of FACILITIES) { const d = Math.hypot(f.x - g.hero.position.x, f.z - g.hero.position.z); if (d < bd) { bd = d; best = f; } } return best; },
+      bossInfo: () => (g.boss ? {
+        name: g.boss.def.name, hp: g.boss.hp, maxHp: g.boss.maxHp, dead: g.boss.dead,
+        casting: !!g.boss.casting, yellow: !!g.boss.yellow, vulnerable: g.boss.vulnerable,
+        gmT: g.boss.gmT, pos: g.boss.mesh.position.toArray(), mechanic: g.boss.mechanic,
+        respawnT: g.boss.respawnT
+      } : null),
+      gwangmyeongDebug: () => g._gmDebug || null,
       teleport: (x, z) => { g.hero.position.set(x, 0, z); },
       save: () => g.save(false),
-      monsters: () => g.monsters.map((m) => ({ name: m.def.name, hp: m.hp, dead: m.dead, x: m.mesh.position.x, z: m.mesh.position.z })),
-      npcPos: () => (g.npcs || []).map((n) => ({ kind: n.kind, x: n.mesh.position.x, z: n.mesh.position.z })),
+      monsters: () => g.monsters.map((m) => ({ name: m.def.name, type: m.def.type, hp: m.hp, maxHp: m.maxHp, dead: m.dead, x: m.mesh.position.x, z: m.mesh.position.z })),
+      npcPos: () => (g.npcs || []).map((n) => ({ kind: n.kind, x: n.mesh.position.x, z: n.mesh.position.z, label: n.label })),
+      facilityPos: () => FACILITIES.map((f) => ({ id: f.id, x: f.x, z: f.z, name: f.name, panel: f.panel })),
       portalPos: () => g.zonePortals,
+      orePos: () => (g.oreNodes || []).map((o) => ({ x: o.x, z: o.z, mined: o.mined })),
+      mineNearest: () => { const o = (g.oreNodes || []).find((x) => !x.mined); if (o) g.mine(o); return !!o; },
       near: () => g._nearKey,
       interact: () => { if (g.near) g.near.action(); },
+      openPanel: (p) => g.ui.openPanel(p),
+      openQuest: () => g.ui.openQuest(),
       fx: () => g.fx,
       hero: () => g.hero.position.toArray(),
       camera: () => ({ yaw: g.cameraYaw, pitch: g.cameraPitch }),
       setCamera: (yaw, pitch) => { g.cameraYaw = yaw; g.cameraPitch = pitch; },
+      faceAway: () => { if (g.boss) { const dx = g.boss.mesh.position.x - g.hero.position.x, dz = g.boss.mesh.position.z - g.hero.position.z; g.cameraYaw = Math.atan2(dx, dz); } },
+      faceBoss: () => { if (g.boss) { const dx = g.boss.mesh.position.x - g.hero.position.x, dz = g.boss.mesh.position.z - g.hero.position.z; g.cameraYaw = Math.atan2(-dx, -dz); } },
       inCombat: () => g.inCombat,
       fps: () => g.fps || 0,
       shiftLock: (on) => { g.shiftLock = on !== false; },
       setHeroYaw: (y) => { g.heroYaw = y; g.hero.rotation.y = y; },
       setWalking: (w) => { g.walking = w; },
-      drawCalls: () => g.renderer.info.render.calls
+      drawCalls: () => g.renderer.info.render.calls,
+      attackPower: () => g.atk,
+      weaponInfo: () => ({ id: g.state.weapon, name: g.weaponDef.name, quality: g.quality, enh: g.enh, atk: weaponAtk(g.weaponDef, g.enh, g.quality), total: g.atk }),
+      listItem: (kind, id, qty, price, q, e) => g.listItem(kind, id, qty, price, q, e),
+      refreshMarket: () => g.refreshMarket(),
+      market: () => g.market,
+      buffs: () => ({ ...g.buffs }),
+      debuffs: () => ({ ...g.debuffs }),
+      hurt: (n) => g.hurtPlayer(n, g.hero.position),
+      craftInfo: () => g.state.crafting,
+      dailyAvailable: () => g.dailyAvailable()
     };
   }
 }

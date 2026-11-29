@@ -1,13 +1,13 @@
 {
   "name": "untitled-rpg-online",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "우매한 RPG — 7개 구역을 잇는 정통 3D 판타지 액션 RPG (Three.js · 모바일 · 실시간 거래소)",
+  "description": "우매한 RPG — 제목 없는 RPG(제없알) 1세계 재현 · 14개 구역 · 품질 제작 · 강화 · 길잡이 퀘스트",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node test/api.js",
+    "test": "node test/api.js && node test/replica.js",
     "test:mobile": "node test/mobile.js",
     "test:live": "node test/live.js",
     "test:market": "node test/market.js",

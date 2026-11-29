@@ -1,281 +1,627 @@
-/* 우매한 RPG — 게임 데이터
-   무기 품질(랜덤 %) 시스템은 없다. 무기는 고정 성능 + 재료/골드 제작 + 단순 강화(+1~+10). */
+/* 우매한 RPG — 제목 없는 RPG(제없알) 1세계 재현 데이터
+   루나마을 7시설 · 무기 품질(1~100%) · 강화/재조합 · 길잡이 퀘스트 · 13개 사냥터 */
 
+/* ── 무기 ────────────────────────────────────────────────
+   quality: 제작 시 1~100% 랜덤. 데미지 배율 = 0.40 + 0.60 * 품질/100
+   aspd: 공격 간격(초)  ·  reach: 추가 사거리
+   craft: 제작 시간(초)  ·  level: 필요 레벨  ·  cost/mats: 재료 */
 export const WEAPONS = [
   {
-    id: 'wood', name: '나무검', atk: 10, level: 1, blade: 0x9ac97a, hilt: 0x8a6a45, len: 1.35,
-    desc: '초록바람 마을에서 처음 쥐는 가벼운 나무검. 나뭇잎 냄새가 난다.',
-    cost: 0, mats: {}
+    id: 'wood', name: '나무검', tier: 0, atk: 12, len: 1.35, aspd: 0.44, reach: 2.5,
+    blade: 0x9ac97a, hilt: 0x8a6a45, shape: 'wood',
+    desc: '루나마을에서 처음 쥐는 나무검. 나뭇잎 냄새가 난다.',
+    level: 1, cost: 0, mats: {}, craft: 0
   },
   {
-    id: 'iron', name: '강철대검', atk: 27, level: 4, blade: 0xd7e3ef, hilt: 0x7c8a99, len: 1.75,
-    desc: '대장장이 포포가 두드려 만든 든든한 대검.',
-    cost: 400, mats: { iron: 2, goblinHide: 2 }
+    id: 'stone', name: '돌검', tier: 1, atk: 26, len: 1.5, aspd: 0.46, reach: 2.6,
+    blade: 0x9aa3ac, hilt: 0x7a6a52, shape: 'stone',
+    desc: '강가의 돌을 갈아 만든 투박한 검. 나무검보다 세 배 무겁다.',
+    level: 2, cost: 300, mats: { stone: 3, slimeGel: 2 }, craft: 20
   },
   {
-    id: 'oath', name: '맹세의 검', atk: 48, level: 10, blade: 0xbfe6ff, hilt: 0xe8d9a8, len: 1.7,
-    desc: '수정 동굴의 빛을 담아 만든 검. 푸른빛이 은은하게 돈다.',
-    cost: 3200, mats: { iron: 8, gold: 4, diamond: 1 }
+    id: 'iron', name: '철검', tier: 2, atk: 44, len: 1.6, aspd: 0.44, reach: 2.7,
+    blade: 0xd0dae4, hilt: 0x6a5a48, shape: 'iron',
+    desc: '지하 동굴의 철을 두드려 만든 정석적인 검.',
+    level: 8, cost: 1200, mats: { iron: 5, stone: 2 }, craft: 30
   },
   {
-    id: 'katana', name: '카타나', atk: 66, level: 18, blade: 0xf3f7ff, hilt: 0x5b3a4a, len: 1.9,
-    desc: '사막 오아시스의 장인이 깎은 가느다란 칼. 바람을 가른다.',
-    cost: 8000, mats: { iron: 6, gold: 6, sandCore: 3 }
+    id: 'steel', name: '강철대검', tier: 3, atk: 72, len: 1.95, aspd: 0.54, reach: 3.0,
+    blade: 0xdde8f4, hilt: 0x7c8a99, shape: 'great',
+    desc: '고블린 코어를 녹여 넣은 묵직한 대검. 한 방이 무겁다.',
+    level: 12, cost: 3000, mats: { iron: 8, goblinCore: 1 }, craft: 40
   },
   {
-    id: 'magma', name: '마그마 대검', atk: 88, level: 26, blade: 0xffa15c, hilt: 0x8a4a32, len: 2.0,
-    desc: '온천 용암 호수의 열기를 품은 대검. 손잡이가 따뜻하다.',
-    cost: 16000, mats: { lavaRock: 6, gold: 8, diamond: 3 }
+    id: 'oath', name: '맹세의 검', tier: 4, atk: 96, len: 1.75, aspd: 0.42, reach: 2.8,
+    blade: 0xbfe6ff, hilt: 0xe8d9a8, shape: 'oath',
+    desc: '푸른 빛을 머금은 검. 손잡이에 오래된 맹세가 새겨져 있다.',
+    level: 18, cost: 6000, mats: { iron: 10, goldOre: 4, diamond: 1 }, craft: 45
   },
   {
-    id: 'blood', name: '홍엽도', atk: 112, level: 36, blade: 0xff8fa8, hilt: 0x6a2f45, len: 2.05,
-    desc: '단풍 무림관에 잠들어 있던 검. 단풍잎처럼 가볍게 베어낸다.',
-    cost: 32000, mats: { bloodShard: 5, lavaRock: 6, diamond: 5 }
+    id: 'desert', name: '데저트의 전설', tier: 5, atk: 125, len: 1.85, aspd: 0.44, reach: 2.9,
+    blade: 0xf0cf9a, hilt: 0x8a6a3a, shape: 'desert',
+    desc: '고대 사막의 모래를 담아 만든 검. 모래바람이 함께 휘돈다.',
+    level: 22, cost: 10000, mats: { sand: 12, goldOre: 6, sandCore: 2 }, craft: 50
   },
   {
-    id: 'winterguard', name: '서리결의 검', atk: 146, level: 48, blade: 0xd9f0ff, hilt: 0x9fc3e8, len: 2.1,
-    desc: '서리 성채의 수호신이 지켜 온 전설의 검. 눈송이가 맺혀 있다.',
-    cost: 60000, mats: { frostCrystal: 10, diamond: 8, gold: 20 }
+    id: 'mummySlayer', name: '미라 학살자', tier: 5, atk: 118, len: 1.8, aspd: 0.40, reach: 2.9,
+    blade: 0xd9c48a, hilt: 0x6a5a3a, shape: 'desert',
+    desc: '미라의 붕대를 감아 만든 사막의 검. 미라에게 더 아프다.',
+    level: 22, cost: 9500, mats: { sand: 10, mummyWrap: 8, goldOre: 5 }, craft: 50,
+    bonus: { vs: 'mummy', mult: 1.5 }
+  },
+  {
+    id: 'golemBreaker', name: '골렘 파괴자', tier: 6, atk: 150, len: 2.0, aspd: 0.56, reach: 3.1,
+    blade: 0xb9a7c9, hilt: 0x5a4a5a, shape: 'great',
+    desc: '골렘의 핵을 박아 넣은 대검. 돌과 바위를 부순다.',
+    level: 27, cost: 16000, mats: { iron: 12, stone: 10, golemCore: 3 }, craft: 55
+  },
+  {
+    id: 'magma', name: '마그마 대검', tier: 6, atk: 162, len: 2.05, aspd: 0.55, reach: 3.1,
+    blade: 0xffa15c, hilt: 0x8a4a32, shape: 'magma',
+    desc: '심층 용암 호수의 열기를 품은 대검. 손잡이가 따뜻하다.',
+    level: 28, cost: 18000, mats: { lavaRock: 8, goldOre: 8, diamond: 2 }, craft: 60
+  },
+  {
+    id: 'katana', name: '카타나', tier: 7, atk: 190, len: 1.95, aspd: 0.36, reach: 3.0,
+    blade: 0xf3f7ff, hilt: 0x5b3a4a, shape: 'katana',
+    desc: '메이플 월드의 무사들이 쓰던 가느다란 칼. 바람을 가른다.',
+    level: 35, cost: 25000, mats: { iron: 10, katanaLeather: 3, goldOre: 10 }, craft: 60
+  },
+  {
+    id: 'blood', name: '선혈도', tier: 8, atk: 232, len: 2.0, aspd: 0.34, reach: 3.0,
+    blade: 0xff8fa8, hilt: 0x6a2f45, shape: 'blood',
+    desc: '부러진 선혈도를 다시 벼린 칼. 베면 반드시 출혈이 난다.',
+    level: 42, cost: 40000, mats: { brokenBlood: 1, goldOre: 15, diamond: 4 }, craft: 75,
+    bonus: { bleed: 1 }
+  },
+  {
+    id: 'frost', name: '냉기의 검', tier: 8, atk: 226, len: 2.0, aspd: 0.36, reach: 3.0,
+    blade: 0xd9f0ff, hilt: 0x9fc3e8, shape: 'frost',
+    desc: '빙하의 냉기를 벼린 검. 눈송이가 맺혀 있다.',
+    level: 45, cost: 38000, mats: { frostCrystal: 15, diamond: 6, goldOre: 12 }, craft: 75
+  },
+  {
+    id: 'winterguard', name: '겨울성의 재보', tier: 9, atk: 320, len: 2.15, aspd: 0.40, reach: 3.2,
+    blade: 0xeaf6ff, hilt: 0xd8b04a, shape: 'relic',
+    desc: '겨울성 세 관문의 태초 조각을 뭉쳐 만든 1세계의 종결검.',
+    level: 52, cost: 90000, mats: { primordialStone: 1, primordialElectric: 1, primordialLight: 1, primordialOre: 1, goldOre: 30, diamond: 10 }, craft: 90
   }
 ];
 
+export const WEAPON_BY_ID = Object.fromEntries(WEAPONS.map((w) => [w.id, w]));
+
+/* 품질 배율: 1% → 0.406 · 50% → 0.70 · 100% → 1.00 */
+export const qualityMult = (q) => 0.40 + 0.60 * (Math.max(1, Math.min(100, q || 1)) / 100);
+export const MAX_ENHANCE = 15;
+
+export const weaponAtk = (w, enh = 0, q = 100) =>
+  Math.max(1, Math.round(w.atk * qualityMult(q) * (1 + (enh || 0) * 0.06)));
+
+/* 강화 성공/유지/하락 확률 — 제없알처럼 높은 단계에서 떨어진다 */
+export const ENHANCE_RATES = [
+  { upTo: 3, success: 1.00, stay: 0.00, drop: 0.00 },
+  { upTo: 5, success: 0.90, stay: 0.10, drop: 0.00 },
+  { upTo: 7, success: 0.75, stay: 0.15, drop: 0.10 },
+  { upTo: 9, success: 0.58, stay: 0.22, drop: 0.20 },
+  { upTo: 11, success: 0.42, stay: 0.28, drop: 0.30 },
+  { upTo: 13, success: 0.30, stay: 0.32, drop: 0.38 },
+  { upTo: 15, success: 0.20, stay: 0.35, drop: 0.45 }
+];
+export const enhanceRate = (level) => ENHANCE_RATES.find((r) => level < r.upTo) || ENHANCE_RATES[ENHANCE_RATES.length - 1];
+
+export const enhanceCost = (weapon, level) => ({
+  gold: Math.round(400 + weapon.cost * 0.05 + 220 * Math.pow(level + 1, 1.55)),
+  stone: 1 + Math.floor(level / 3)
+});
+
+/* ── 재료 · 전리품 ─────────────────────────────────────── */
 export const MATERIALS = {
-  slimeGel: { name: '말랑 젤리', icon: '🫧', color: '#a8e6cf', price: 70 },
-  goblinHide: { name: '고블린 가죽', icon: '🍃', color: '#b9dd8a', price: 110 },
-  iron: { name: '철 조각', icon: '⛏️', color: '#cfd8e3', price: 280 },
-  gold: { name: '금 조각', icon: '✨', color: '#f5d67b', price: 650 },
-  diamond: { name: '다이아', icon: '💎', color: '#9fe8ff', price: 1400 },
-  sandCore: { name: '사막 모래핵', icon: '🏺', color: '#f0cf9a', price: 850 },
-  lavaRock: { name: '용암석', icon: '🌋', color: '#ff9d6b', price: 1100 },
-  bloodShard: { name: '홍엽도 파편', icon: '🌸', color: '#ffa9bd', price: 2400 },
-  frostCrystal: { name: '냉기 결정', icon: '❄️', color: '#bfe9ff', price: 2800 },
-  stone: { name: '강화석', icon: '🔮', color: '#c8b6ff', price: 400 }
+  goblinBlood: { name: '고블린의 피', icon: '🩸', color: '#b84a4a', price: 30 },
+  slimeGel: { name: '슬라임 점액', icon: '🫧', color: '#a8e6cf', price: 26 },
+  goblinHide: { name: '고블린 가죽', icon: '🍃', color: '#b9dd8a', price: 45 },
+  goblinCore: { name: '고블린 코어', icon: '🟢', color: '#7fd86a', price: 1800 },
+  stone: { name: '돌', icon: '🪨', color: '#b9b4a8', price: 45 },
+  iron: { name: '철', icon: '⛏️', color: '#cfd8e3', price: 95 },
+  goldOre: { name: '금', icon: '✨', color: '#f5d67b', price: 240 },
+  diamond: { name: '다이아', icon: '💎', color: '#9fe8ff', price: 650 },
+  golemCore: { name: '골렘 핵', icon: '🔮', color: '#c8b6ff', price: 420 },
+  sand: { name: '모래', icon: '🏖️', color: '#f0cf9a', price: 18 },
+  sandCore: { name: '사막 모래핵', icon: '🏺', color: '#e8c07a', price: 780 },
+  mummyWrap: { name: '미라 붕대', icon: '🧻', color: '#d8c9a0', price: 130 },
+  lavaRock: { name: '용암석', icon: '🌋', color: '#ff9d6b', price: 320 },
+  manaStone: { name: '마나석', icon: '🔷', color: '#7fd0ff', price: 1500 },
+  katanaLeather: { name: '카타나 가죽', icon: '🟫', color: '#a87a52', price: 1200 },
+  bloodShard: { name: '부러진 선혈도 파편', icon: '🌸', color: '#ffa9bd', price: 900 },
+  brokenBlood: { name: '부러진 선혈도', icon: '🗡️', color: '#ff8fa8', price: 7200 },
+  frostCrystal: { name: '냉기 결정', icon: '❄️', color: '#bfe9ff', price: 800 },
+  snowball: { name: '눈덩이', icon: '⛄', color: '#eaf6ff', price: 60 },
+  yetiFur: { name: '예티 가죽', icon: '🧶', color: '#e8e0d0', price: 420 },
+  hardSkin: { name: '딱딱한 피부', icon: '🛡️', color: '#b8c8d8', price: 5000 },
+  brightCrystal: { name: '눈부신 결정', icon: '💠', color: '#fff0a8', price: 5000 },
+  warmCold: { name: '따스한 냉기', icon: '🌬️', color: '#d8f0ff', price: 5000 },
+  primordialElectric: { name: '태초의 전기', icon: '⚡', color: '#ffe46a', price: 15000 },
+  primordialLight: { name: '태초의 빛', icon: '🌟', color: '#fff6c8', price: 15000 },
+  primordialOre: { name: '태초의 광물', icon: '🪙', color: '#ffd88a', price: 15000 },
+  primordialStone: { name: '태초의 암석', icon: '🗿', color: '#c8d8e8', price: 45000 },
+  ash: { name: '재', icon: '🌫️', color: '#b8b0a8', price: 12 }
 };
 
+/* 전당포 판매가 · 잡화점 구매가 */
+export const pawnPrice = (id, qty = 1) => Math.round(((MATERIALS[id] && MATERIALS[id].price) || 10) * qty);
+
+/* ── 스킬 ──────────────────────────────────────────────── */
 export const SKILLS = {
   strike: {
-    id: 'strike', name: '강타', icon: '💥', mana: 10, cd: 5.5, type: 'strike',
+    id: 'strike', name: '강타', icon: '💥', mana: 10, cd: 5, type: 'strike',
     power: 2.1, radius: 4.2, arc: 100,
-    desc: '검을 크게 휘둘러 전방의 적 하나를 강하게 내려친다.'
+    desc: '검을 크게 휘둘러 전방의 적을 강하게 내려친다. (210%)'
+  },
+  regen: {
+    id: 'regen', name: '재생', icon: '🌱', mana: 15, cd: 20, type: 'regen',
+    heal: 0.30, dur: 5,
+    desc: '5초 동안 최대 체력의 30%를 회복한다.'
   },
   multislash: {
-    id: 'multislash', name: '연속베기', icon: '🌀', mana: 16, cd: 7.5, type: 'multi',
+    id: 'multislash', name: '연속베기', icon: '🌀', mana: 16, cd: 7, type: 'multi',
     power: 0.85, hits: 4, radius: 4.6, arc: 140,
-    desc: '전방을 빠르게 네 번 베어낸다.'
-  },
-  iai: {
-    id: 'iai', name: '일섬', icon: '⚡', mana: 22, cd: 10, type: 'iai',
-    power: 3.0, range: 8.5, width: 3.2,
-    desc: '앞으로 미끄러지듯 돌진하며 길게 한 번 벤다. 이동기가 된다.'
-  },
-  font: {
-    id: 'font', name: '샘물 회복', icon: '💚', mana: 24, cd: 16, type: 'heal',
-    power: 0, heal: 0.38,
-    desc: '마을 샘물 같은 기운으로 최대 체력의 38%를 회복한다.'
-  },
-  bloodslash: {
-    id: 'bloodslash', name: '홍엽 슬래쉬', icon: '🌸', mana: 30, cd: 12, type: 'cone',
-    power: 2.4, radius: 6.4, arc: 150, lifesteal: 0.35,
-    desc: '꽃잎이 흩날리는 넓은 베기. 가한 피해의 일부를 회복한다.'
-  },
-  magma: {
-    id: 'magma', name: '따끈 온천장', icon: '🌋', mana: 38, cd: 18, type: 'ground',
-    power: 0.55, radius: 5.6, duration: 5, ticks: 8,
-    desc: '발밑에 따뜻한 온천 웅덩이를 만들어 계속 데미지를 준다.'
-  },
-  frost: {
-    id: 'frost', name: '냉기 파동', icon: '❄️', mana: 26, cd: 13, type: 'wave',
-    power: 1.7, radius: 7.0,
-    desc: '눈송이 파동이 퍼져나가 주변 적을 느리게 한다.'
+    desc: '전방을 빠르게 네 번 베어낸다. (85% ×4)'
   },
   harden: {
     id: 'harden', name: '경질화', icon: '🛡️', mana: 16, cd: 20, type: 'buff',
-    power: 0, buff: { def: 0.6, dur: 8 },
-    desc: '몸을 단단하게 만들어 8초간 받는 피해를 60% 줄인다.'
+    buff: { def: 0.6, dur: 8 },
+    desc: '8초간 받는 피해를 60% 줄인다. (방어 +25% 감성)'
+  },
+  sandstorm: {
+    id: 'sandstorm', name: '샌드스톰', icon: '🌪️', mana: 26, cd: 12, type: 'storm',
+    power: 0.45, hits: 8, radius: 6.5, dur: 2.2, speed: 1.6,
+    desc: '모래 폭풍이 휘감으며 이동속도가 오르고 주변을 8번 베어낸다.'
+  },
+  iai: {
+    id: 'iai', name: '일섬', icon: '⚡', mana: 22, cd: 10, type: 'iai',
+    power: 5.0, range: 9.5, width: 3.0,
+    desc: '앞으로 미끄러지듯 돌진하며 길게 한 번 벤다. (500%, 출혈)'
+  },
+  bloodslash: {
+    id: 'bloodslash', name: '선혈 슬래쉬', icon: '🌸', mana: 30, cd: 12, type: 'cone',
+    power: 0.45, hits: 7, radius: 6.6, arc: 150,
+    desc: '전방을 일곱 번 연속으로 벤다. (45% ×7, 출혈)'
+  },
+  rubberSkin: {
+    id: 'rubberSkin', name: '고무 피부', icon: '🟣', mana: 20, cd: 25, type: 'buff',
+    buff: { def: 0.5, dur: 10 },
+    desc: '10초간 몸이 고무처럼 늘어나 받는 피해를 50% 줄인다.'
+  },
+  destructionBeam: {
+    id: 'destructionBeam', name: '파괴광선', icon: '🔆', mana: 40, cd: 14, type: 'beam',
+    power: 4.5, range: 16, width: 2.4,
+    desc: '바라보는 방향으로 파괴의 광선을 발사한다. (450%)'
+  },
+  gwangmyeong: {
+    id: 'gwangmyeong', name: '광명', icon: '🌟', mana: 0, cd: 5, type: 'gwangmyeong',
+    desc: '남은 마나의 50%를 태워 빛을 발산한다. 사용 마나 × 5 피해. (제없알 전설의 쓰레기 스킬)'
   }
 };
 
+export const STARTER_SKILLS = ['strike', 'regen'];
+
+/* ── 사냥터 (제없알 1세계) ─────────────────────────────── */
 export const ZONES = [
   {
-    id: 'village', num: 0, name: '초록바람 마을', sub: '따뜻한 햇살이 내려앉는 시작의 마을', safe: true, level: 1,
-    palette: { sky: 0x9cc3e0, fog: 0xbcd2de, ground: 0x7aa457, path: 0x8d8a80, accent: 0xc9a45c }
+    id: 'luna', num: 0, name: '루나마을', sub: '낡은 봉인으로 바다에 남겨진 시작의 마을', safe: true, level: 1,
+    palette: { sky: 0x9ec9e8, fog: 0xc6dcea, ground: 0x7fb45e, path: 0xc0b295, accent: 0xd7b56a },
+    theme: 'luna'
   },
   {
-    id: 'forest', num: 1, name: '고블린 숲', sub: '꽃과 나비가 가득한 고블린들의 보금자리', level: 1, rec: 1,
-    palette: { sky: 0x9dbfd8, fog: 0xaec9b8, ground: 0x5e8a44, path: 0x8a6f4a, accent: 0xd98fa6 },
+    id: 'goblin', num: 1, name: '고블린 마을', sub: '무기만 있다면 해가 없는 몬스터들이 득실한 곳', level: 1, rec: 3,
+    palette: { sky: 0x9dbfd8, fog: 0xb4cbbb, ground: 0x5e8a44, path: 0x8a6f4a, accent: 0xd98fa6 },
+    theme: 'goblin',
     monsters: [
-      { type: 'goblin', name: '고블린 전사', lv: 1, hp: 46, atk: 6, speed: 1.8, exp: 14, gold: 12, count: 8, scale: 1, drops: [['goblinHide', 0.5], ['slimeGel', 0.25]] },
-      { type: 'goblin', name: '고블린 약탈자', lv: 3, hp: 78, atk: 9, speed: 2.3, exp: 22, gold: 19, count: 7, scale: 1.05, drops: [['goblinHide', 0.55], ['iron', 0.18]] },
-      { type: 'orc', name: '오크 방패병', lv: 6, hp: 165, atk: 13, speed: 1.7, exp: 45, gold: 40, count: 3, scale: 1.05, drops: [['goblinHide', 0.7], ['iron', 0.4]] }
+      { type: 'slime', name: '슬라임', lv: 1, hp: 38, atk: 5, speed: 1.4, exp: 16, gold: 8, count: 14, scale: 1, drops: [['slimeGel', 0.75]] },
+      { type: 'goblin', name: '고블린', lv: 2, hp: 58, atk: 8, speed: 2.0, exp: 20, gold: 11, count: 15, scale: 1, drops: [['goblinBlood', 0.8], ['goblinHide', 0.3]] }
     ],
-    skills: [['strike', 0.02], ['multislash', 0.015]]
+    boss: {
+      type: 'armorGoblin', name: '갑옷 고블린', title: '고블린 마을의 보스', lv: 5,
+      hp: 1200, atk: 16, exp: 800, gold: 900, scale: 1.7, mechanic: 'armorGoblin', respawn: 60,
+      drops: [['goblinBlood', 1], ['goblinCore', 0.10], ['iron', 0.35], ['stone', 0.6]]
+    },
+    skills: [['multislash', 0.012]]
   },
   {
-    id: 'cave', num: 2, name: '수정 동굴', sub: '반짝이는 수정이 밤낮없이 빛나는 동굴', level: 6, rec: 6,
+    id: 'bluewater', num: 2, name: '푸른 색의 물', sub: '푸른 색의 물로 이루어진 호수 · 건너면 고대 사막', level: 1, rec: 1, safe: true,
+    palette: { sky: 0x9fd0e8, fog: 0xc0e0ee, ground: 0x5a9ab0, path: 0xcbb488, accent: 0x9fe0f0 },
+    theme: 'bluewater'
+  },
+  {
+    id: 'cave', num: 3, name: '지하 동굴', sub: '동굴의 필수 세 가지 구역 — 철과 금, 그리고 다이아', level: 5, rec: 8,
     palette: { sky: 0x1a2230, fog: 0x2a3446, ground: 0x4a5468, path: 0x5f6a84, accent: 0x7fd6e8 },
+    theme: 'cave',
     monsters: [
-      { type: 'golem', name: '스톤 골렘', lv: 7, hp: 190, atk: 15, speed: 1.4, exp: 46, gold: 33, count: 7, scale: 1, drops: [['iron', 0.65], ['stone', 0.15]] },
-      { type: 'golem', name: '수정 골렘', lv: 10, hp: 350, atk: 20, speed: 1.6, exp: 82, gold: 64, count: 7, scale: 1.1, crystal: true, drops: [['iron', 0.6], ['gold', 0.3], ['diamond', 0.14]] },
-      { type: 'wraith', name: '동굴 망령', lv: 13, hp: 430, atk: 24, speed: 2.1, exp: 120, gold: 92, count: 3, scale: 1, drops: [['diamond', 0.3], ['gold', 0.5]] }
+      { type: 'caveGolem', name: '동굴 골렘', lv: 7, hp: 300, atk: 18, speed: 1.6, exp: 95, gold: 42, count: 16, scale: 1, drops: [['iron', 0.65], ['stone', 0.55], ['goldOre', 0.12], ['diamond', 0.04]] }
     ],
-    skills: [['frost', 0.02], ['harden', 0.015]]
+    skills: [['harden', 0.012]],
+    ores: { count: 10, types: [['iron', 0.6], ['goldOre', 0.3], ['diamond', 0.1]] }
   },
   {
-    id: 'desert', num: 3, name: '사막 오아시스', sub: '따뜻한 모래바람과 야자수 그늘', level: 14, rec: 14,
+    id: 'desert', num: 4, name: '고대 사막', sub: '지원 없이는 살아갈 수 없는 위험한 지역', level: 10, rec: 18,
     palette: { sky: 0xd9b98a, fog: 0xe0c9a4, ground: 0xc9a86e, path: 0xcbb488, accent: 0x7fa89a },
+    theme: 'desert',
     monsters: [
-      { type: 'scorpion', name: '사막 전갈', lv: 15, hp: 540, atk: 27, speed: 1.9, exp: 145, gold: 95, count: 7, scale: 1, drops: [['sandCore', 0.4], ['slimeGel', 0.35]] },
-      { type: 'mummy', name: '미라 전사', lv: 19, hp: 700, atk: 33, speed: 1.8, exp: 190, gold: 125, count: 7, scale: 1, drops: [['sandCore', 0.5], ['gold', 0.28]] },
-      { type: 'guardian', name: '피라미드 수호자', lv: 24, hp: 1050, atk: 42, speed: 1.6, exp: 300, gold: 210, count: 3, scale: 1, drops: [['diamond', 0.3], ['gold', 0.6], ['sandCore', 0.8]] }
+      { type: 'sandSlime', name: '샌드 슬라임', lv: 12, hp: 820, atk: 30, speed: 1.8, exp: 260, gold: 120, count: 14, scale: 1.1, slow: 0.45, drops: [['sand', 0.9], ['slimeGel', 0.4]] },
+      { type: 'mummy', name: '미라', lv: 16, hp: 1300, atk: 40, speed: 1.7, exp: 400, gold: 190, count: 14, scale: 1.05, curse: 0.5, drops: [['mummyWrap', 0.7], ['sand', 0.5], ['goldOre', 0.1]] },
+      { type: 'pyramidGuardian', name: '피라미드 수호자', lv: 20, hp: 2600, atk: 55, speed: 3.0, exp: 760, gold: 380, count: 6, scale: 1.15, drops: [['sandCore', 0.7], ['diamond', 0.15], ['goldOre', 0.4]] }
     ],
-    skills: [['bloodslash', 0.015], ['multislash', 0.02]]
+    fixed: [
+      { type: 'pyramidGuardian', name: '피라미드 수호자', lv: 20, hp: 2600, atk: 55, speed: 3.0, exp: 760, gold: 380, count: 3, scale: 1.25, drops: [['sandCore', 0.7], ['diamond', 0.15], ['goldOre', 0.4]], at: [0, -52], spread: 10 }
+    ],
+    skills: [['sandstorm', 0.014]]
   },
   {
-    id: 'spring', num: 4, name: '온천 용암 호수', sub: '김이 피어오르는 따뜻한 온천과 노을', level: 25, rec: 25,
-    palette: { sky: 0xb8674a, fog: 0xc9866a, ground: 0x6a4a40, path: 0x8a6a5a, accent: 0xff7a3a },
+    id: 'lava', num: 5, name: '심층 용암 호수', sub: '용암보다 위험한 생물들의 거처', level: 25, rec: 27,
+    palette: { sky: 0x8a3a2a, fog: 0xb8674a, ground: 0x4a3230, path: 0x6a4a40, accent: 0xff7a3a },
+    theme: 'lava',
     monsters: [
-      { type: 'hound', name: '용암 하운드', lv: 26, hp: 1150, atk: 48, speed: 2.8, exp: 360, gold: 240, count: 7, scale: 1.1, drops: [['lavaRock', 0.45], ['gold', 0.4]] },
-      { type: 'golem', name: '용암 골렘', lv: 29, hp: 1500, atk: 55, speed: 1.4, exp: 430, gold: 290, count: 6, scale: 1.15, magma: true, drops: [['lavaRock', 0.7], ['stone', 0.2]] },
-      { type: 'wraith', name: '불꽃 망령', lv: 33, hp: 1850, atk: 63, speed: 2.0, exp: 560, gold: 380, count: 3, scale: 1.05, drops: [['lavaRock', 0.8], ['diamond', 0.35]] }
+      { type: 'lavaGolem', name: '용암 골렘', lv: 26, hp: 5400, atk: 78, speed: 1.5, exp: 1250, gold: 520, count: 10, scale: 1.2, drops: [['lavaRock', 0.8], ['stone', 0.4], ['goldOre', 0.2], ['diamond', 0.06]] },
+      { type: 'magmaBlaster', name: '마그마 블래스터', lv: 27, hp: 4300, atk: 86, speed: 2.1, exp: 1100, gold: 480, count: 9, scale: 1.0, ranged: true, drops: [['lavaRock', 0.75], ['ash', 0.5], ['manaStone', 0.02]] }
     ],
-    skills: [['magma', 0.015], ['font', 0.01]]
+    skills: [['rubberSkin', 0.01]]
   },
   {
-    id: 'dojo', num: 5, name: '단풍 무림관', sub: '단풍잎이 눈처럼 흩날리는 조용한 수련관', level: 34, rec: 34,
+    id: 'maple', num: 6, name: '메이플 월드', sub: '봄 그대로의 모습을 비추는 무사들의 안식처', level: 28, rec: 31,
     palette: { sky: 0xc9a0a8, fog: 0xd8b8bc, ground: 0x87975f, path: 0x9a9488, accent: 0xc97f98 },
+    theme: 'maple',
     monsters: [
-      { type: 'samurai', name: '단풍 무사', lv: 35, hp: 2100, atk: 68, speed: 2.2, exp: 640, gold: 430, count: 6, scale: 1, drops: [['bloodShard', 0.35], ['gold', 0.5]] },
-      { type: 'samurai', name: '무림관 검객', lv: 41, hp: 2900, atk: 80, speed: 2.4, exp: 860, gold: 580, count: 4, scale: 1.08, elite: true, drops: [['bloodShard', 0.6], ['diamond', 0.4]] }
+      { type: 'samurai', name: '무사', lv: 30, hp: 7200, atk: 98, speed: 2.4, exp: 1900, gold: 700, count: 14, scale: 1, drops: [['katanaLeather', 0.45], ['iron', 0.4], ['goldOre', 0.25]] }
     ],
-    skills: [['bloodslash', 0.02]],
-    boss: {
-      type: 'bossSamurai', name: '홍엽의 검성', title: '단풍 무림관의 주인', lv: 45,
-      hp: 9000, atk: 72, exp: 6000, gold: 5000, scale: 1.6,
-      drops: [['bloodShard', 1], ['diamond', 1], ['gold', 1]]
-    }
+    skills: [['multislash', 0.02]]
   },
   {
-    id: 'winter', num: 6, name: '서리 성채', sub: '고요한 눈 내리는 겨울의 성', level: 48, rec: 48,
-    palette: { sky: 0xa8c8de, fog: 0xc0d6e4, ground: 0xd8e4ee, path: 0xb9c9d6, accent: 0x9fd0f0 },
+    id: 'dojo', num: 7, name: '무사관', sub: '비린 피 냄새가 코끝으로 진하게 느껴진다…', level: 35, rec: 38,
+    palette: { sky: 0x6a2a3a, fog: 0x8a4a52, ground: 0x5a3a3a, path: 0x8a7a6a, accent: 0xff6a7a },
+    theme: 'dojo',
     monsters: [
-      { type: 'iceKnight', name: '얼음 기사', lv: 49, hp: 3400, atk: 86, speed: 1.9, exp: 1050, gold: 660, count: 6, scale: 1, drops: [['frostCrystal', 0.45], ['gold', 0.5]] },
-      { type: 'iceKnight', name: '서리 성채 근위기사', lv: 53, hp: 4400, atk: 98, speed: 2.0, exp: 1350, gold: 840, count: 4, scale: 1.1, elite: true, drops: [['frostCrystal', 0.7], ['diamond', 0.45]] }
+      { type: 'samurai', name: '무사관 검객', lv: 36, hp: 11000, atk: 130, speed: 2.5, exp: 2600, gold: 900, count: 8, scale: 1.08, elite: true, drops: [['katanaLeather', 0.6], ['bloodShard', 0.08]] }
     ],
-    skills: [['frost', 0.02]],
     boss: {
-      type: 'bossWinter', name: '서리 수호신', title: '서리 성채의 마지막 수호자', lv: 55,
-      hp: 18000, atk: 95, exp: 14000, gold: 12000, scale: 1.9,
-      drops: [['frostCrystal', 1], ['diamond', 1], ['gold', 1]]
-    }
+      type: 'bloodSamurai', name: '선혈의 사무라이', title: '무사관의 주인', lv: 38,
+      hp: 50000, atk: 210, exp: 9000, gold: 6000, scale: 1.6, mechanic: 'bloodSamurai', respawn: 45,
+      drops: [['bloodShard', 0.55], ['brokenBlood', 0.02], ['katanaLeather', 0.4], ['goldOre', 0.8]]
+    },
+    skills: []
+  },
+  {
+    id: 'glacier', num: 8, name: '파라밤 빙하', sub: '익숙치 않은 서리와 저 멀리 들리는 여왕의 노랫소리', level: 40, rec: 42,
+    palette: { sky: 0xa8c8de, fog: 0xc0d6e4, ground: 0xd8e4ee, path: 0xb9c9d6, accent: 0x9fd0f0 },
+    theme: 'glacier',
+    monsters: [
+      { type: 'snowman', name: '눈사람', lv: 42, hp: 14000, atk: 160, speed: 1.6, exp: 2600, gold: 800, count: 14, scale: 1.1, ranged: true, drops: [['snowball', 0.8], ['frostCrystal', 0.25]] }
+    ],
+    fixed: [
+      { type: 'snowman', name: '눈사람', lv: 42, hp: 14000, atk: 160, speed: 1.6, exp: 2600, gold: 800, count: 4, scale: 1.1, ranged: true, drops: [['snowball', 0.8], ['frostCrystal', 0.25]], at: [-44, 26], spread: 12 }
+    ],
+    skills: [['harden', 0.015]]
+  },
+  {
+    id: 'edge', num: 9, name: '빙하의 일각지대', sub: '매우 치명적인 포식자의 서식지 · 겨울성의 입구', level: 45, rec: 47,
+    palette: { sky: 0x9fbdd6, fog: 0xb8cfe0, ground: 0xe0ecf6, path: 0xc0d0de, accent: 0xbfe9ff },
+    theme: 'edge',
+    monsters: [
+      { type: 'yeti', name: '예티', lv: 47, hp: 22000, atk: 210, speed: 2.0, exp: 4200, gold: 1400, count: 10, scale: 1.3, drops: [['yetiFur', 0.6], ['frostCrystal', 0.4], ['diamond', 0.1]] }
+    ],
+    skills: []
+  },
+  {
+    id: 'winter1', num: 10, name: '겨울성 1관문', sub: '처음 마주치면 눈앞에 사로잡는 냉기', level: 50, rec: 51,
+    palette: { sky: 0x6f9ac8, fog: 0x9fc0dc, ground: 0xbcd2e6, path: 0xa8c2d6, accent: 0x9fd0f0 },
+    theme: 'winter1',
+    monsters: [],
+    boss: {
+      type: 'titanArmorLord', name: '타이탄 아머로드', title: '겨울성 1관문의 수문장', lv: 51,
+      hp: 45000, atk: 260, exp: 16000, gold: 9000, scale: 1.9, mechanic: 'titan', respawn: 60,
+      drops: [['hardSkin', 1], ['diamond', 1], ['primordialElectric', 0.04]]
+    },
+    skills: []
+  },
+  {
+    id: 'winter2', num: 11, name: '겨울성 2관문', sub: '반갑지 않을 겁니다. 그에 대해서 아무것도 묻지 마세요', level: 52, rec: 53,
+    palette: { sky: 0x628fc0, fog: 0x90b6d6, ground: 0xb4cde4, path: 0xa0bcd2, accent: 0xfff0a8 },
+    theme: 'winter2',
+    monsters: [],
+    boss: {
+      type: 'incarnation', name: '파괴의 광선, 인큐네이션', title: '겨울성 2관문의 수문장', lv: 54,
+      hp: 65000, atk: 320, exp: 22000, gold: 12000, scale: 1.8, mechanic: 'incarnation', respawn: 60,
+      drops: [['brightCrystal', 1], ['iron', 1], ['primordialLight', 0.04]]
+    },
+    skills: []
+  },
+  {
+    id: 'winter3', num: 12, name: '겨울성 3관문', sub: '결판난 것 같군. 선택해라, 싸울지 기권할지', level: 55, rec: 55,
+    palette: { sky: 0x5a88bc, fog: 0x88b0d2, ground: 0xacc8e0, path: 0x98b8d0, accent: 0xfff6a0 },
+    theme: 'winter3',
+    monsters: [],
+    boss: {
+      type: 'winterGuardian', name: '겨울성의 수호신', title: '1세계의 최종보스', lv: 55,
+      hp: 100000, atk: 380, exp: 32000, gold: 20000, scale: 2.2, mechanic: 'winterGuardian', respawn: 70,
+      drops: [['warmCold', 1], ['stone', 1], ['primordialOre', 0.04]]
+    },
+    skills: []
+  },
+  {
+    id: 'abyss', num: 13, name: '나락화', sub: '심층 최하부입니다. 잘못하면 즉사입니다', level: 55, rec: 55,
+    palette: { sky: 0x120c18, fog: 0x241a2e, ground: 0x3a2438, path: 0x4a2a3a, accent: 0xff5a3a },
+    theme: 'abyss',
+    monsters: [
+      { type: 'abyssBat', name: '나락화 박쥐', lv: 55, hp: 15000, atk: 300, speed: 3.4, exp: 5000, gold: 1600, count: 12, scale: 0.9, fly: true, drops: [['ash', 0.8], ['manaStone', 0.06]] }
+    ],
+    boss: {
+      type: 'abyssGuardian', name: '나락화 수호자', title: '나락의 마지막 문지기', lv: 55,
+      hp: 80000, atk: 360, exp: 30000, gold: 18000, scale: 2.0, mechanic: 'abyssGuardian', respawn: 70,
+      drops: [['manaStone', 1], ['diamond', 0.6], ['primordialOre', 0.02]]
+    },
+    skills: []
   }
 ];
 
 export const ZONE_BY_ID = Object.fromEntries(ZONES.map((z) => [z.id, z]));
 
-/* ── 월드 연결 구조 (제없알 1세계 참고) ─────────────────────
-   · 초록바람 마을(아담한 중심) 북문 → 1구역 고블린 숲
-   · 고블린 숲은 분기점: 서쪽 동굴 입구 → 수정 동굴 → 용암 통로 → 온천 용암 호수
-     북쪽 다리 → 단풍 무림관 → 설산 길 → 서리 성채
-     남동쪽 모래 협곡 → 사막 오아시스
-   · 문/다리/동굴 입구로 걸어 들어가면 다음 구역으로 이어진다. */
+/* ── 제없알 1세계 실제 지형 ──────────────────────────────
+   루나마을(중앙 섬) → 북문 다리 → 고블린 마을
+     · 고블린 마을 서쪽 슬라임 굴 돌길 → 지하 동굴 → 가장 깊은 곳 → 심층 용암 호수 → 나락화
+     · 고블린 마을 동쪽 호숫가 → 푸른 색의 물 → 호수를 건너면 고대 사막(피라미드)
+     · 심층 용암 호수 → 메이플 월드 → 무사관 → 파라밤 빙하 → 빙하의 일각지대
+     → 겨울성 1관문 → 2관문 → 3관문 */
 export const GATES = {
-  village: [
-    { to: 'forest', x: 0, z: -30, label: '고블린 숲', via: '북문', kind: 'gate' }
+  luna: [
+    { to: 'goblin', x: 0, z: -40, label: '고블린 마을', via: '북문 다리', kind: 'bridge' }
   ],
-  forest: [
-    { to: 'village', x: 0, z: 50, label: '초록바람 마을', via: '남쪽 숲길', kind: 'gate' },
-    { to: 'cave', x: -54, z: 4, label: '수정 동굴', via: '서쪽 동굴 입구', kind: 'cave' },
-    { to: 'desert', x: 44, z: 40, label: '사막 오아시스', via: '남동쪽 모래 협곡', kind: 'canyon' },
-    { to: 'dojo', x: 6, z: -52, label: '단풍 무림관', via: '북쪽 다리', kind: 'bridge' }
+  goblin: [
+    { to: 'luna', x: 0, z: 100, label: '루나마을', via: '남쪽 다리', kind: 'bridge' },
+    { to: 'cave', x: -100, z: 30, label: '지하 동굴', via: '슬라임 굴 돌길', kind: 'cave' },
+    { to: 'bluewater', x: 100, z: -6, label: '푸른 색의 물', via: '호숫가', kind: 'gate' }
+  ],
+  bluewater: [
+    { to: 'goblin', x: -88, z: 0, label: '고블린 마을', via: '서쪽 호숫가', kind: 'gate' },
+    { to: 'desert', x: 88, z: 0, label: '고대 사막', via: '호수를 건너', kind: 'bridge' }
   ],
   cave: [
-    { to: 'forest', x: 54, z: -4, label: '고블린 숲', via: '동쪽 출구', kind: 'cave' },
-    { to: 'spring', x: -34, z: 46, label: '온천 용암 호수', via: '용암 통로', kind: 'cave' }
+    { to: 'goblin', x: 86, z: 66, label: '고블린 마을', via: '동굴 입구', kind: 'cave' },
+    { to: 'lava', x: -92, z: -70, label: '심층 용암 호수', via: '가장 깊은 통로', kind: 'cave' }
   ],
   desert: [
-    { to: 'forest', x: -44, z: -40, label: '고블린 숲', via: '북서쪽 숲길', kind: 'canyon' }
+    { to: 'bluewater', x: -110, z: 0, label: '푸른 색의 물', via: '호수 건너편', kind: 'bridge' }
   ],
-  spring: [
-    { to: 'cave', x: 34, z: -48, label: '수정 동굴', via: '용암 통로', kind: 'cave' }
+  lava: [
+    { to: 'cave', x: 68, z: 82, label: '지하 동굴', via: '용암 통로', kind: 'cave' },
+    { to: 'maple', x: 0, z: -98, label: '메이플 월드', via: '용암 굴길', kind: 'cave' },
+    { to: 'abyss', x: -88, z: -44, label: '나락화', via: '나락 구멍', kind: 'cave' }
+  ],
+  abyss: [
+    { to: 'lava', x: 0, z: 88, label: '심층 용암 호수', via: '나락 구멍', kind: 'cave' }
+  ],
+  maple: [
+    { to: 'lava', x: 0, z: 110, label: '심층 용암 호수', via: '용암 굴길', kind: 'cave' },
+    { to: 'dojo', x: 0, z: -110, label: '무사관', via: '단풍 오르막', kind: 'gate' }
   ],
   dojo: [
-    { to: 'forest', x: -6, z: 54, label: '고블린 숲', via: '남쪽 다리', kind: 'bridge' },
-    { to: 'winter', x: 0, z: -52, label: '서리 성채', via: '설산 길', kind: 'snow' }
+    { to: 'maple', x: 0, z: 100, label: '메이플 월드', via: '단풍 내리막', kind: 'gate' },
+    { to: 'glacier', x: 0, z: -100, label: '파라밤 빙하', via: '설산 길', kind: 'snow' }
   ],
-  winter: [
-    { to: 'dojo', x: 0, z: 54, label: '단풍 무림관', via: '설산 길', kind: 'snow' }
+  glacier: [
+    { to: 'dojo', x: 0, z: 110, label: '무사관', via: '설산 길', kind: 'snow' },
+    { to: 'edge', x: 0, z: -110, label: '빙하의 일각지대', via: '빙하 갈림길', kind: 'snow' }
+  ],
+  edge: [
+    { to: 'glacier', x: 0, z: 110, label: '파라밤 빙하', via: '빙하 갈림길', kind: 'snow' },
+    { to: 'winter1', x: 0, z: -100, label: '겨울성 1관문', via: '겨울성 성문', kind: 'snow' }
+  ],
+  winter1: [
+    { to: 'edge', x: 0, z: 88, label: '빙하의 일각지대', via: '겨울성 성문', kind: 'snow' },
+    { to: 'winter2', x: 0, z: -88, label: '겨울성 2관문', via: '관문 안쪽', kind: 'snow' }
+  ],
+  winter2: [
+    { to: 'winter1', x: 0, z: 88, label: '겨울성 1관문', via: '관문 안쪽', kind: 'snow' },
+    { to: 'winter3', x: 0, z: -88, label: '겨울성 3관문', via: '얼음 계단', kind: 'snow' }
+  ],
+  winter3: [
+    { to: 'winter2', x: 0, z: 88, label: '겨울성 2관문', via: '얼음 계단', kind: 'snow' }
   ]
 };
 
+/* 표시용: 레벨 구간 · 동선 설명 · 입구 · 보스 위치 (제없알 위키 기준) */
+const ZONE_META = {
+  luna: { range: '0', route: '중앙 섬 · 스폰 지점 오른쪽 집이 전당포, 광장 둘레에 7시설', spawn: [0, 20], bossAt: null },
+  goblin: { range: '1~5', route: '루나마을 북문 다리 → 고블린·슬라임·갑옷 고블린(중앙)', spawn: [0, 80], bossAt: [0, -8] },
+  bluewater: { range: '1', route: '고블린 마을 동쪽 호숫가 → 긴 다리를 건너면 고대 사막', spawn: [-66, 0], bossAt: null },
+  cave: { range: '5~10', route: '슬라임 굴 돌길 → 동굴 골렘 · 철/금/다이아 광맥 · 가장 깊은 통로', spawn: [64, 48], bossAt: null },
+  desert: { range: '10~25', route: '푸른 색의 물을 건너 진입 · 거대 피라미드와 피라미드 수호자', spawn: [-76, 0], bossAt: null, entryLook: [20, -88] },
+  lava: { range: '25~28', route: '지하 동굴 가장 깊은 곳 → 용암 골렘·마그마 블래스터', spawn: [50, 60], bossAt: null },
+  abyss: { range: '55', route: '심층 용암 호수의 나락 구멍 → 나락화 박쥐·수호자', spawn: [0, 66], bossAt: [0, -45] },
+  maple: { range: '28~35', route: '용암 굴길 → 단풍나무 숲 메이플 월드(무사)', spawn: [0, 88], bossAt: null },
+  dojo: { range: '35~40', route: '메이플 월드 깊숙한 오르막 → 일본식 무사관(선혈의 사무라이)', spawn: [0, 78], bossAt: [0, -52] },
+  glacier: { range: '40~45', route: '설산 길 → 파라밤 빙하(눈사람)', spawn: [0, 88], bossAt: null },
+  edge: { range: '45~50', route: '빙하 갈림길 → 일각지대(예티) · 겨울성 입구', spawn: [0, 88], bossAt: null },
+  winter1: { range: '50~52', route: '겨울성 성문 → 1관문(타이탄 아머로드)', spawn: [0, 62], bossAt: [0, -58] },
+  winter2: { range: '52~55', route: '관문 안쪽 → 2관문(파괴의 광선, 인큐네이션)', spawn: [0, 62], bossAt: [0, -58] },
+  winter3: { range: '55', route: '얼음 계단 → 3관문(겨울성의 수호신)', spawn: [0, 62], bossAt: [0, -44] }
+};
+for (const z of ZONES) Object.assign(z, ZONE_META[z.id] || {});
+
+/* ── 마을 시설 7종 + 길잡이/거래소/대시/1일 보상 ─────────── */
+export const FACILITIES = [
+  { id: 'guide', name: '길잡이 이슬', icon: '🧚', x: 0, z: 8, r: 2.8, panel: 'quest', desc: '길잡이 퀘스트' },
+  { id: 'craft', name: '무기 제작소', icon: '⚒️', x: -13, z: 4, r: 3.0, panel: 'craft', desc: '제작 · 품질 · 재조합' },
+  { id: 'enhance', name: '강화소', icon: '✨', x: 13, z: 4, r: 3.0, panel: 'enhance', desc: '+1 ~ +15 강화' },
+  { id: 'pawn', name: '전당포', icon: '💰', x: 16, z: -7, r: 3.0, panel: 'pawn', desc: '전리품 판매' },
+  { id: 'general', name: '잡화점', icon: '🛒', x: 8, z: -14, r: 3.0, panel: 'general', desc: '재료 · 물약 구매' },
+  { id: 'alchemy', name: '조합소', icon: '🧪', x: -16, z: -7, r: 3.0, panel: 'alchemy', desc: '포션 · 스프 · 파편 조합' },
+  { id: 'salvage', name: '분해소', icon: '🔨', x: -8, z: -14, r: 3.0, panel: 'salvage', desc: '무기 · 전리품 분해' },
+  { id: 'daily', name: '1일 보상', icon: '🎁', x: 0, z: -17, r: 2.6, panel: 'daily', desc: '하루 1회 7,000G' },
+  { id: 'market', name: '거래소 지기 미로', icon: '🏪', x: -22, z: 10, r: 2.8, panel: 'market', desc: '실시간 거래소' },
+  { id: 'dashMaster', name: '폭포 지기', icon: '💨', x: 20, z: 12, r: 2.8, panel: 'dash', desc: '대시 업그레이드' }
+];
+export const FACILITY_BY_ID = Object.fromEntries(FACILITIES.map((f) => [f.id, f]));
+
+/* ── 길잡이 퀘스트 (제없알 순서 그대로) ─────────────────── */
 export const QUESTS = [
   {
-    id: 'q1', title: '초록바람 마을의 첫걸음', giver: '이슬',
-    goal: { kind: 'kill', zone: 'forest', count: 6 },
-    text: '고블린 숲에서 몬스터를 6마리 처치해 주세요.',
-    reward: { gold: 500, exp: 120, items: { iron: 2 }, potions: { hp: 5 } }
+    id: 'q1', title: '고블린 10마리 처치', giver: '이슬',
+    goal: { kind: 'kill', zone: 'goblin', type: 'goblin', count: 10 },
+    text: '고블린 마을에서 고블린을 10마리 처치해 주세요. 나무검으로 충분해요.',
+    reward: { gold: 1000, exp: 500, items: { goblinBlood: 5 } }
   },
   {
-    id: 'q2', title: '포포의 첫 대검', giver: '포포',
+    id: 'q2', title: '전리품 판매', giver: '이슬',
+    goal: { kind: 'sell', count: 3 },
+    text: '모은 전리품을 전당포에 3번 팔아 보세요. 골드가 다음 준비의 시작이에요.',
+    reward: { gold: 800, exp: 300, potions: { hp: 3 } }
+  },
+  {
+    id: 'q3', title: '슬라임 5마리 처치', giver: '이슬',
+    goal: { kind: 'kill', zone: 'goblin', type: 'slime', count: 5 },
+    text: '슬라임을 5마리 처치해 주세요. 점액은 조합소에서 포션이 됩니다.',
+    reward: { gold: 600, exp: 400, items: { stone: 3, slimeGel: 3 } }
+  },
+  {
+    id: 'q4', title: '돌검 제작', giver: '이슬',
+    goal: { kind: 'craft', weapon: 'stone' },
+    text: '무기 제작소에서 돌검을 만들어 보세요. 제작에는 20초와 품질의 행운이 필요해요.',
+    reward: { gold: 1200, exp: 700, items: { stone: 5 } }
+  },
+  {
+    id: 'q5', title: '갑옷 고블린 처치', giver: '이슬',
+    goal: { kind: 'boss', zone: 'goblin' },
+    text: '고블린 마을 한가운데의 갑옷 고블린을 처치해 주세요. 빨간 장판을 조심하세요.',
+    reward: { gold: 2000, exp: 1500, skills: ['multislash'], items: { goblinCore: 1 } }
+  },
+  {
+    id: 'q6', title: '동굴 골렘 6마리 처치', giver: '이슬',
+    goal: { kind: 'kill', zone: 'cave', type: 'caveGolem', count: 6 },
+    text: '지하 동굴에서 동굴 골렘을 6마리 처치해 주세요. 광석을 캐면 철과 금을 얻습니다.',
+    reward: { gold: 2500, exp: 2500, items: { iron: 5 } }
+  },
+  {
+    id: 'q7', title: '철검 제작', giver: '이슬',
     goal: { kind: 'craft', weapon: 'iron' },
-    text: '재료를 모아 대장간에서 강철대검을 만들어 보세요.',
-    reward: { gold: 900, exp: 300, items: { stone: 3 } }
+    text: '철검을 만들어 주세요. 동굴에서 캔 철 5개가 필요합니다.',
+    reward: { gold: 3000, exp: 3500, potions: { hp: 5 } }
   },
   {
-    id: 'q3', title: '수정 동굴의 반짝임', giver: '이슬',
-    goal: { kind: 'kill', zone: 'cave', count: 6 },
-    text: '수정 동굴에서 몬스터를 6마리 처치해 주세요.',
-    reward: { gold: 1800, exp: 900, items: { iron: 5 }, skills: ['frost'] }
+    id: 'q8', title: '강철대검 제작', giver: '이슬',
+    goal: { kind: 'craft', weapon: 'steel' },
+    text: '강철대검을 만들어 주세요. 고블린 코어(1%)를 노려 보세요.',
+    reward: { gold: 5000, exp: 6000, items: { iron: 6 }, tickets: { protect: 1 } }
   },
   {
-    id: 'q4', title: '오아시스의 그늘', giver: '이슬',
-    goal: { kind: 'kill', zone: 'desert', count: 8 },
-    text: '사막 오아시스에서 몬스터를 8마리 처치해 주세요.',
-    reward: { gold: 4000, exp: 2600, items: { sandCore: 4 }, skills: ['multislash'] }
+    id: 'q9', title: '샌드 슬라임 8마리 처치', giver: '이슬',
+    goal: { kind: 'kill', zone: 'desert', type: 'sandSlime', count: 8 },
+    text: '고대 사막의 샌드 슬라임을 8마리 처치해 주세요. 모래에 발이 붙습니다.',
+    reward: { gold: 6000, exp: 9000, items: { sand: 10 } }
   },
   {
-    id: 'q5', title: '온천에 몸을 담그고', giver: '이슬',
-    goal: { kind: 'kill', zone: 'spring', count: 6 },
-    text: '온천 용암 호수에서 몬스터를 6마리 처치해 주세요.',
-    reward: { gold: 9000, exp: 7000, items: { lavaRock: 4 }, skills: ['font'] }
+    id: 'q10', title: '미라 8마리 처치', giver: '이슬',
+    goal: { kind: 'kill', zone: 'desert', type: 'mummy', count: 8 },
+    text: '미라의 저주는 계속 체력을 깎습니다. 8마리를 처치해 주세요.',
+    reward: { gold: 8000, exp: 12000, items: { mummyWrap: 8 } }
   },
   {
-    id: 'q6', title: '단풍잎 아래의 결투', giver: '이슬',
+    id: 'q11', title: '피라미드 수호자 처치', giver: '이슬',
+    goal: { kind: 'kill', zone: 'desert', type: 'pyramidGuardian', count: 1 },
+    text: '빠르게 움직이는 피라미드 수호자를 처치해 주세요. 피라미드 입구를 지킵니다.',
+    reward: { gold: 10000, exp: 15000, skills: ['sandstorm'], items: { sandCore: 3 } }
+  },
+  {
+    id: 'q12', title: '용암 골렘 6마리 처치', giver: '이슬',
+    goal: { kind: 'kill', zone: 'lava', type: 'lavaGolem', count: 6 },
+    text: '심층 용암 호수의 용암 골렘을 6마리 처치해 주세요. 올려치기 강타를 피하세요.',
+    reward: { gold: 12000, exp: 18000, skills: ['harden'], items: { lavaRock: 6 } }
+  },
+  {
+    id: 'q13', title: '무사 6마리 처치', giver: '이슬',
+    goal: { kind: 'kill', zone: 'maple', type: 'samurai', count: 6 },
+    text: '메이플 월드에서 무사를 6마리 처치해 주세요. 카타나 가죽을 모을 시간입니다.',
+    reward: { gold: 16000, exp: 24000, items: { katanaLeather: 3, iron: 8 } }
+  },
+  {
+    id: 'q14', title: '카타나 제작', giver: '이슬',
+    goal: { kind: 'craft', weapon: 'katana' },
+    text: '카타나를 만들어 주세요. 카타나 가죽 3개가 핵심 재료입니다.',
+    reward: { gold: 20000, exp: 30000, items: { diamond: 3 } }
+  },
+  {
+    id: 'q15', title: '선혈의 사무라이 처치', giver: '이슬',
     goal: { kind: 'boss', zone: 'dojo' },
-    text: '단풍 무림관의 주인, 홍엽의 검성과 겨뤄 보세요.',
-    reward: { gold: 18000, exp: 16000, items: { bloodShard: 3 }, skills: ['bloodslash'] }
-  },
-  {
-    id: 'q7', title: '서리의 끝에서', giver: '이슬',
-    goal: { kind: 'boss', zone: 'winter' },
-    text: '서리 성채의 수호신과 마지막 춤을 춰 보세요.',
-    reward: { gold: 40000, exp: 40000, items: { frostCrystal: 5, diamond: 3 }, skills: ['magma', 'harden'] }
+    text: '무사관의 선혈의 사무라이를 처치해 주세요. 일섬은 대시로, 선혈 슬래쉬는 딜 타임으로!',
+    reward: { gold: 40000, exp: 60000, skills: ['iai', 'bloodslash'], items: { bloodShard: 10 } }
   }
 ];
 
-export const SHOP = [
-  { id: 'potionHp', name: '따뜻한 회복 물약', icon: '🍓', price: 80, kind: 'potion', potion: 'hp', desc: '최대 체력의 45%를 회복' },
-  { id: 'potionMp', name: '시원한 마나 물약', icon: '🫐', price: 70, kind: 'potion', potion: 'mp', desc: '최대 마나의 50%를 회복' },
-  { id: 'stone', name: '강화석', icon: '🔮', price: 400, kind: 'material', mat: 'stone', desc: '무기 강화에 쓰인다' }
+/* ── 잡화점 ────────────────────────────────────────────── */
+export const SHOP_ITEMS = [
+  { id: 'hpPotion', name: '체력 포션', icon: '🍓', price: 120, kind: 'potion', potion: 'hp', desc: '최대 체력의 45% 회복' },
+  { id: 'mpPotion', name: '마나 포션', icon: '🫐', price: 100, kind: 'potion', potion: 'mp', desc: '최대 마나의 50% 회복' },
+  { id: 'forgetSoup', name: '망각의 스프', icon: '🍲', price: 12000, kind: 'item', item: 'soup', desc: '스탯을 모두 돌려받는다' },
+  { id: 'protect', name: '강화 하락 방지권', icon: '🧿', price: 6000, kind: 'item', item: 'protect', desc: '강화 실패 시 하락을 막는다' },
+  { id: 'stone', name: '돌', icon: '🪨', price: 90, kind: 'material', mat: 'stone', desc: '무기 제작·강화 재료' },
+  { id: 'sand', name: '모래', icon: '🏖️', price: 45, kind: 'material', mat: 'sand', desc: '사막의 모래' },
+  { id: 'slimeGel', name: '슬라임 점액', icon: '🫧', price: 65, kind: 'material', mat: 'slimeGel', desc: '조합소 포션 재료' },
+  { id: 'goblinBlood', name: '고블린의 피', icon: '🩸', price: 75, kind: 'material', mat: 'goblinBlood', desc: '조합소 포션 재료' },
+  { id: 'katanaLeather', name: '카타나 가죽', icon: '🟫', price: 4000, kind: 'material', mat: 'katanaLeather', desc: '카타나 제작 재료 (비싸다)' },
+  { id: 'goblinCore', name: '고블린 코어', icon: '🟢', price: 9000, kind: 'material', mat: 'goblinCore', desc: '강철대검 재료 (아주 비싸다)' }
 ];
 
-export const SHOP_MATS = ['iron', 'gold', 'diamond', 'sandCore', 'lavaRock', 'bloodShard', 'frostCrystal'];
+/* ── 조합소 ────────────────────────────────────────────── */
+export const ALCHEMY = [
+  {
+    id: 'hpPotion', name: '체력 포션', icon: '🍓', out: { kind: 'potion', potion: 'hp', n: 1 },
+    mats: { slimeGel: 2, goblinBlood: 1 }, gold: 30, desc: '전리품으로 만드는 회복 물약'
+  },
+  {
+    id: 'mpPotion', name: '마나 포션', icon: '🫐', out: { kind: 'potion', potion: 'mp', n: 1 },
+    mats: { slimeGel: 1, sand: 2 }, gold: 20, desc: '모래와 점액으로 만드는 마나 물약'
+  },
+  {
+    id: 'forgetSoup', name: '망각의 스프', icon: '🍲', out: { kind: 'item', item: 'soup', n: 1 },
+    mats: { manaStone: 1, slimeGel: 5, goldOre: 1 }, gold: 500,
+    desc: '스탯을 모두 초기화하고 포인트를 돌려받는다'
+  },
+  {
+    id: 'brokenBlood', name: '부러진 선혈도', icon: '🗡️', out: { kind: 'material', mat: 'brokenBlood', n: 1 },
+    mats: { bloodShard: 10 }, gold: 1000,
+    desc: '부러진 선혈도 파편 10개를 모아 복원한다'
+  },
+  {
+    id: 'primordialStone', name: '태초의 암석', icon: '🗿', out: { kind: 'material', mat: 'primordialStone', n: 1 },
+    mats: { hardSkin: 15, brightCrystal: 15, warmCold: 15 }, gold: 20000,
+    desc: '겨울성 세 관문의 재료를 뭉친다'
+  },
+  {
+    id: 'protect', name: '강화 하락 방지권', icon: '🧿', out: { kind: 'item', item: 'protect', n: 1 },
+    mats: { iron: 5, goldOre: 2, diamond: 1 }, gold: 800,
+    desc: '강화 실패 시 하락을 한 번 막아 준다'
+  }
+];
 
-export const XP_TABLE = (lv) => Math.round(60 * Math.pow(lv, 1.55));
+/* ── 분해소 ────────────────────────────────────────────── */
+export const salvageWeapon = (w) => {
+  const mats = {};
+  for (const [k, n] of Object.entries(w.mats || {})) mats[k] = Math.max(1, Math.floor(n * 0.4));
+  return { mats, gold: Math.round((w.cost || 0) * 0.3) };
+};
 
-export const MAX_ENHANCE = 10;
+/* ── 1일 보상 · 대시 ───────────────────────────────────── */
+export const DAILY_REWARD = 7000;
+export const DASH_UPGRADE_COST = 25000;
+export const DASH_UPGRADE = { cd: 1.15, dur: 0.36, speed: 54, iframes: 0.72 };
 
-export const enhanceCost = (weapon, level) => ({
-  gold: Math.round(weapon.cost * 0.18 + 120 * Math.pow(level + 1, 1.7)),
-  stone: 1 + Math.floor(level / 2)
-});
-
-export const weaponAtk = (weapon, enh) => Math.round(weapon.atk * (1 + (enh || 0) * 0.06));
+/* ── 성장 곡선 ─────────────────────────────────────────── */
+export const XP_TABLE = (lv) => Math.round(55 * Math.pow(lv, 1.72));
 
 export const STATS = [
-  { id: 'str', name: '힘', icon: '💪', desc: '공격력 +3%' },
-  { id: 'vit', name: '체력', icon: '❤️', desc: '최대 체력 +16' },
-  { id: 'int', name: '마나', icon: '💧', desc: '최대 마나 +10' },
-  { id: 'dex', name: '민첩', icon: '🍃', desc: '이동속도 +1.5%, 치명타 +1%' }
+  { id: 'hp', name: '체력', icon: '❤️', desc: '최대 체력 +18' },
+  { id: 'atk', name: '데미지', icon: '⚔️', desc: '공격력 +3' },
+  { id: 'def', name: '방어력', icon: '🛡️', desc: '받는 피해 감소' },
+  { id: 'mp', name: '마나', icon: '💧', desc: '최대 마나 +8' }
 ];
 
-export const potionNames = { hp: '회복 물약', mp: '마나 물약' };
+export const potionNames = { hp: '체력 포션', mp: '마나 포션' };
+
+export const RECOMBINE_COST = (w) => Math.round(600 + (w.cost || 0) * 0.12);

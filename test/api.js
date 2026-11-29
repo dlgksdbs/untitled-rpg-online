@@ -43,11 +43,11 @@ const rnd = () => 't' + Math.random().toString(36).slice(2, 12);
 
   // 출품
   r = await post('/api/market/list', { key: keyA, item: { kind: 'material', id: 'iron' }, qty: 3, price: 700 });
-  ok(r.json.ok && r.json.listing.label === '철 조각', 'list material label', r.json.listing);
+  ok(r.json.ok && r.json.listing.label === '철', 'list material label', r.json.listing);
   const lIron = r.json.listing.id;
   ok(r.json.wallet.materials.iron === 6, 'list removes material from wallet', r.json.wallet.materials);
   r = await post('/api/market/list', { key: keyA, item: { kind: 'weapon', id: 'iron' }, price: 2000 });
-  ok(r.json.ok && r.json.listing.label === '강철대검', 'list weapon label', r.json.listing);
+  ok(r.json.ok && r.json.listing.label.includes('철검') && r.json.listing.label.includes('품질'), 'list weapon label', r.json.listing);
   const lWeapon = r.json.listing.id;
   r = await post('/api/market/list', { key: keyA, item: { kind: 'weapon', id: 'iron' }, price: 2000 });
   ok(r.status === 400 && ['not_owned', 'already_listed'].includes(r.json.error), 'cannot list twice', r.json);
@@ -104,6 +104,29 @@ const rnd = () => 't' + Math.random().toString(36).slice(2, 12);
   await post('/api/save', { key: keyA, name: '테스터A', save: saveA2 });
   r = await post('/api/market/buy', { key: keyA, listingId: cheap.id });
   ok(r.json.ok, 'A buys cheap iron');
+
+  // 품질·강화 그대로 무기 거래
+  const saveA3 = (await api('/api/load?key=' + keyA)).json.save;
+  saveA3.owned.push('katana');
+  saveA3.qual = saveA3.qual || {};
+  saveA3.enh = saveA3.enh || {};
+  saveA3.qual.katana = 87;
+  saveA3.enh.katana = 5;
+  await post('/api/save', { key: keyA, name: '테스터A', save: saveA3 });
+  r = await post('/api/market/list', { key: keyA, item: { kind: 'weapon', id: 'katana', quality: 87, enh: 5 }, price: 9000 });
+  ok(r.json.ok && r.json.listing.label.includes('품질 87%') && r.json.listing.label.includes('+5'), 'quality listing label', r.json.listing);
+  const lQ = r.json.listing.id;
+  const saveB3 = (await api('/api/load?key=' + keyB)).json.save;
+  saveB3.gold = 20000;
+  await post('/api/save', { key: keyB, name: '테스터B', save: saveB3 });
+  r = await post('/api/market/buy', { key: keyB, listingId: lQ });
+  ok(r.json.ok && r.json.wallet.qual.katana === 87 && r.json.wallet.enh.katana === 5, 'quality preserved on trade', r.json.wallet);
+
+  // 저장에 새 필드가 유지된다
+  const newSave = { name: '신규', level: 3, gold: 700, stats: { hp: 2, atk: 1, def: 0, mp: 1 }, materials: { slimeGel: 4 }, owned: ['wood', 'stone'], qual: { wood: 100, stone: 66 }, enh: { wood: 0, stone: 2 }, items: { soup: 1, protect: 2 }, potions: { hp: 2, mp: 1 }, skillsOwned: ['strike', 'regen'], skillsEquipped: ['strike', 'regen', null, null], weapon: 'stone', zone: 'goblin', questIndex: 2, questProgress: 3, dashUpgraded: false, daily: '2026-11-29' };
+  await post('/api/save', { key: keyB, name: '신규', save: newSave });
+  r = await api('/api/load?key=' + keyB);
+  ok(r.json.save.qual.stone === 66 && r.json.save.items.protect === 2 && r.json.save.stats.atk === 1 && r.json.save.questIndex === 2, 'new save fields persisted', r.json.save);
 
   // 랭킹 없음(삭제) — healthz 카운트
   const h2 = await api('/healthz');

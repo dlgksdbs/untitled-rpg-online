@@ -28,6 +28,7 @@ let market = readJson(MARKET_FILE, { listings: [], nextId: 1 });
 if (!Array.isArray(market.listings)) market.listings = [];
 if (!market.nextId) market.nextId = 1;
 
+
 function readJson(file, fallback) {
   try {
     const obj = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -58,16 +59,31 @@ function persistSoon(which = 'save') {
 const keyOk = (k) => typeof k === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(k);
 
 /* ── 거래 가능한 아이템 목록 ───────────────────── */
-const WEAPONS = ['wood', 'iron', 'oath', 'katana', 'magma', 'blood', 'winterguard'];
-const MATERIALS = ['slimeGel', 'goblinHide', 'iron', 'gold', 'diamond', 'sandCore', 'lavaRock', 'bloodShard', 'frostCrystal', 'stone'];
-const SKILLS = ['strike', 'multislash', 'iai', 'font', 'bloodslash', 'magma', 'frost', 'harden'];
+const WEAPONS = ['wood', 'stone', 'iron', 'steel', 'oath', 'desert', 'mummySlayer', 'golemBreaker', 'magma', 'katana', 'blood', 'frost', 'winterguard'];
+const MATERIALS = [
+  'goblinBlood', 'slimeGel', 'goblinHide', 'goblinCore', 'stone', 'iron', 'goldOre', 'diamond', 'golemCore',
+  'sand', 'sandCore', 'mummyWrap', 'lavaRock', 'manaStone', 'katanaLeather', 'bloodShard', 'brokenBlood',
+  'frostCrystal', 'snowball', 'yetiFur', 'hardSkin', 'brightCrystal', 'warmCold',
+  'primordialElectric', 'primordialLight', 'primordialOre', 'primordialStone', 'ash'
+];
+const SKILLS = ['strike', 'regen', 'multislash', 'harden', 'sandstorm', 'iai', 'bloodslash', 'rubberSkin', 'destructionBeam', 'gwangmyeong'];
+// 이전 버전 아이템이 남은 출품은 정리 (없는 id는 거래 불가)
+market.listings = market.listings.filter((l) => l && l.item && (
+  (l.item.kind === 'weapon' && WEAPONS.includes(l.item.id)) ||
+  (l.item.kind === 'skill' && SKILLS.includes(l.item.id)) ||
+  (l.item.kind === 'material' && MATERIALS.includes(l.item.id))
+));
 
 function newSave() {
   return {
     name: '이름없는 모험가', level: 1, exp: 0, sp: 0, gold: 150,
-    materials: {}, owned: ['wood'], enh: {}, potions: { hp: 3, mp: 2 },
-    skillsOwned: ['strike'], skillsEquipped: ['strike', null, null],
-    weapon: 'wood', zone: 'village', playSec: 0
+    stats: { hp: 0, atk: 0, def: 0, mp: 0 },
+    materials: {}, owned: ['wood'], qual: { wood: 100 }, enh: { wood: 0 },
+    potions: { hp: 3, mp: 2 }, items: { soup: 0, protect: 1 },
+    skillsOwned: ['strike', 'regen'], skillsEquipped: ['strike', 'regen', null, null],
+    weapon: 'wood', zone: 'luna', playSec: 0, questIndex: 0, questProgress: 0,
+    questDone: [], bossKilled: {}, kills: 0, sellCount: 0,
+    dashUpgraded: false, daily: '', crafting: null, version: 3
   };
 }
 
@@ -86,38 +102,54 @@ function walletOf(key) {
     gold: s.gold || 0,
     materials: s.materials || {},
     owned: s.owned || ['wood'],
+    qual: s.qual || {},
     enh: s.enh || {},
     potions: s.potions || { hp: 0, mp: 0 },
-    skillsOwned: s.skillsOwned || ['strike'],
-    skillsEquipped: s.skillsEquipped || ['strike', null, null],
+    items: s.items || { soup: 0, protect: 0 },
+    skillsOwned: s.skillsOwned || ['strike', 'regen'],
+    skillsEquipped: s.skillsEquipped || ['strike', 'regen', null, null],
     weapon: s.weapon || 'wood'
   };
 }
 
 const ITEM_NAMES = {
   weapon: {
-    wood: '나무검', iron: '강철대검', oath: '맹세의 검', katana: '카타나', magma: '마그마 대검',
-    blood: '홍엽도', winterguard: '서리결의 검'
+    wood: '나무검', stone: '돌검', iron: '철검', steel: '강철대검', oath: '맹세의 검',
+    desert: '데저트의 전설', mummySlayer: '미라 학살자', golemBreaker: '골렘 파괴자', magma: '마그마 대검',
+    katana: '카타나', blood: '선혈도', frost: '냉기의 검', winterguard: '겨울성의 재보'
   },
   material: {
-    slimeGel: '말랑 젤리', goblinHide: '고블린 가죽', iron: '철 조각', gold: '금 조각', diamond: '다이아',
-    sandCore: '사막 모래핵', lavaRock: '용암석', bloodShard: '홍엽도 파편', frostCrystal: '냉기 결정', stone: '강화석'
+    goblinBlood: '고블린의 피', slimeGel: '슬라임 점액', goblinHide: '고블린 가죽', goblinCore: '고블린 코어',
+    stone: '돌', iron: '철', goldOre: '금', diamond: '다이아', golemCore: '골렘 핵',
+    sand: '모래', sandCore: '사막 모래핵', mummyWrap: '미라 붕대', lavaRock: '용암석', manaStone: '마나석',
+    katanaLeather: '카타나 가죽', bloodShard: '부러진 선혈도 파편', brokenBlood: '부러진 선혈도',
+    frostCrystal: '냉기 결정', snowball: '눈덩이', yetiFur: '예티 가죽',
+    hardSkin: '딱딱한 피부', brightCrystal: '눈부신 결정', warmCold: '따스한 냉기',
+    primordialElectric: '태초의 전기', primordialLight: '태초의 빛', primordialOre: '태초의 광물',
+    primordialStone: '태초의 암석', ash: '재'
   },
   skill: {
-    strike: '강타 스킬북', multislash: '연속베기 스킬북', iai: '일섬 스킬북', font: '샘물 회복 스킬북',
-    bloodslash: '홍엽 슬래쉬 스킬북', magma: '따끈 온천장 스킬북', frost: '냉기 파동 스킬북', harden: '경질화 스킬북'
+    strike: '강타 스킬북', regen: '재생 스킬북', multislash: '연속베기 스킬북', harden: '경질화 스킬북',
+    sandstorm: '샌드스톰 스킬북', iai: '일섬 스킬북', bloodslash: '선혈 슬래쉬 스킬북',
+    rubberSkin: '고무 피부 스킬북', destructionBeam: '파괴광선 스킬북', gwangmyeong: '광명 스킬북'
   }
 };
 
 function itemLabel(item) {
   const table = ITEM_NAMES[item.kind] || {};
-  return table[item.id] || item.id;
+  const base = table[item.id] || item.id;
+  if (item.kind === 'weapon' && item.quality) {
+    return `${base} (품질 ${Math.round(item.quality)}%${item.enh ? ' +' + item.enh : ''})`;
+  }
+  return base;
 }
 
 function takeItem(save, kind, id, qty = 1) {
   if (kind === 'weapon') {
     if (!Array.isArray(save.owned) || !save.owned.includes(id)) return false;
     save.owned = save.owned.filter((w) => w !== id);
+    if (save.qual) delete save.qual[id];
+    if (save.enh) delete save.enh[id];
     if (save.weapon === id) save.weapon = 'wood';
     return true;
   }
@@ -143,12 +175,14 @@ function canReceive(save, kind, id) {
   return true;
 }
 
-function giveItem(save, kind, id, qty = 1) {
+function giveItem(save, kind, id, qty = 1, meta = {}) {
   if (kind === 'weapon') {
     save.owned = save.owned || [];
     if (!save.owned.includes(id)) save.owned.push(id);
+    save.qual = save.qual || {};
     save.enh = save.enh || {};
-    if (save.enh[id] === undefined) save.enh[id] = 0;
+    save.qual[id] = Math.max(1, Math.min(100, Math.round(Number(meta.quality) || 100)));
+    save.enh[id] = Math.max(0, Math.min(15, Math.round(Number(meta.enh) || 0)));
   } else if (kind === 'skill') {
     save.skillsOwned = save.skillsOwned || [];
     if (!save.skillsOwned.includes(id)) save.skillsOwned.push(id);
@@ -167,7 +201,7 @@ app.get('/healthz', (req, res) => {
   res.json({
     ok: true, name: 'umae-rpg', uptime: Math.round(process.uptime()),
     saves: Object.keys(saves).length, listings: market.listings.length,
-    online: onlineCount(), version: '1.1.0'
+    online: onlineCount(), version: '2.0.0'
   });
 });
 
@@ -198,7 +232,7 @@ app.get('/api/load', (req, res) => {
 function publicListing(l) {
   return {
     id: l.id, sellerName: l.sellerName, item: l.item, label: itemLabel(l.item),
-    qty: l.qty, price: l.price, createdAt: l.createdAt
+    qty: l.qty, price: l.price, quality: l.item.quality || 0, enh: l.item.enh || 0, createdAt: l.createdAt
   };
 }
 
@@ -246,7 +280,13 @@ app.post('/api/market/list', (req, res) => {
     id: 'L' + (market.nextId++) + Date.now().toString(36).slice(-4),
     sellerKey: key,
     sellerName: rec.name,
-    item: { kind: item.kind, id: item.id },
+    item: {
+      kind: item.kind, id: item.id,
+      ...(item.kind === 'weapon' ? {
+        quality: Math.max(1, Math.min(100, Math.round(Number(item.quality) || 100))),
+        enh: Math.max(0, Math.min(15, Math.round(Number(item.enh) || 0)))
+      } : {})
+    },
     qty: q,
     price: p,
     createdAt: Date.now()
@@ -272,7 +312,7 @@ app.post('/api/market/buy', (req, res) => {
 
   const seller = recOf(l.sellerKey);
   bs.gold -= l.price;
-  giveItem(bs, l.item.kind, l.item.id, l.qty);
+  giveItem(bs, l.item.kind, l.item.id, l.qty, l.item);
   seller.save.gold = (seller.save.gold || 0) + l.price;
   seller.updatedAt = Date.now();
   buyer.updatedAt = Date.now();
@@ -294,7 +334,7 @@ app.post('/api/market/cancel', (req, res) => {
   const l = market.listings[idx];
   if (l.sellerKey !== key) return res.status(403).json({ ok: false, error: 'not_mine', message: '내 물건만 취소할 수 있어요' });
   market.listings.splice(idx, 1);
-  giveItem(recOf(key).save, l.item.kind, l.item.id, l.qty);
+  giveItem(recOf(key).save, l.item.kind, l.item.id, l.qty, l.item);
   persistSoon('save');
   persistSoon('market');
   broadcast(marketPayload());

@@ -530,6 +530,247 @@ export function makeMonster(type, style = {}) {
     body.add(legL, legR, torso, chest, paL, paR, head, cape, armL, armR, shield, spear);
     height = 3.6;
     parts = { body: torso, head };
+  } else if (type === 'slime' || type === 'sandSlime') {
+    const sandy = type === 'sandSlime';
+    const c = sandy ? 0xd9b46a : 0x7fd86a;
+    const outer = sph(0.62, c, { transparent: true, opacity: 0.92 }, 14);
+    outer.position.y = 0.56;
+    outer.scale.set(1.15, 0.85, 1.15);
+    const inner = sph(0.36, sandy ? 0xc9a050 : 0x5fbf4a, { transparent: true, opacity: 0.6 }, 10);
+    inner.position.y = 0.5;
+    const eyeL = sph(0.07, 0x1a1a22, {}, 8); eyeL.position.set(-0.18, 0.68, 0.5);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.18;
+    const mouth = box(0.18, 0.05, 0.04, 0x2a2a30); mouth.position.set(0, 0.48, 0.56);
+    const crown = sandy ? cone(0.16, 0.22, 0xe8cf8a, 6) : null;
+    if (crown) { crown.position.set(0, 1.06, 0); }
+    body.add(outer, inner, eyeL, eyeR, mouth);
+    if (crown) body.add(crown);
+    if (!sandy) {
+      for (let i = 0; i < 3; i++) {
+        const drip = sph(0.1, c, {}, 6);
+        drip.position.set(-0.4 + i * 0.4, 0.2, 0.42);
+        body.add(drip);
+      }
+    }
+    height = 1.2;
+    parts = { body: outer };
+  } else if (type === 'armorGoblin') {
+    const skin = 0x6f8a52;
+    const legL = box(0.28, 0.66, 0.3, 0x3a3228); legL.position.set(-0.26, 0.33, 0);
+    const legR = legL.clone(); legR.position.x = 0.26;
+    const torso = box(0.98, 0.9, 0.62, skin); torso.position.y = 1.2;
+    const plate = box(1.06, 0.72, 0.7, 0x9aa4b0); plate.position.y = 1.24;
+    const belly = box(0.8, 0.26, 0.68, 0x7c8794); belly.position.y = 0.86;
+    const head = new THREE.Group(); head.position.y = 2.0;
+    const skull = box(0.6, 0.52, 0.52, skin);
+    const jaw = box(0.52, 0.2, 0.44, 0x5f8447); jaw.position.set(0, -0.3, 0.08);
+    const earL = cone(0.12, 0.42, skin, 5); earL.rotation.z = Math.PI / 2.1; earL.position.set(-0.44, 0.06, 0);
+    const earR = earL.clone(); earR.rotation.z = -Math.PI / 2.1; earR.position.x = 0.44;
+    const helm = box(0.66, 0.3, 0.58, 0x8a8a92); helm.position.y = 0.32;
+    const spike = cone(0.1, 0.4, 0xc8c8d0, 5); spike.position.y = 0.62;
+    head.add(skull, jaw, earL, earR, helm, spike);
+    evilEyes(head, 0.04, 0.27, 1.25, 0xff7a4a);
+    const paL = box(0.4, 0.3, 0.5, 0x9aa4b0); paL.position.set(-0.6, 1.62, 0);
+    const paR = paL.clone(); paR.position.x = 0.6;
+    const armL = box(0.24, 0.72, 0.28, skin); armL.position.set(-0.66, 1.16, 0);
+    const armR = armL.clone(); armR.position.x = 0.66;
+    const club = new THREE.Group();
+    const haft = box(0.1, 1.5, 0.1, 0x6a4a2a); haft.position.y = 0.3;
+    const knob = box(0.46, 0.46, 0.46, 0x7a7a82); knob.position.y = 1.0;
+    for (let i = 0; i < 4; i++) {
+      const sp = cone(0.07, 0.24, 0xb0b0b8, 4);
+      sp.position.set(Math.cos(i * Math.PI / 2) * 0.24, 1.0, Math.sin(i * Math.PI / 2) * 0.24);
+      sp.rotation.z = Math.cos(i * Math.PI / 2) * 0.9;
+      sp.rotation.x = Math.sin(i * Math.PI / 2) * 0.9;
+      club.add(sp);
+    }
+    club.add(haft, knob);
+    club.position.set(0.86, 0.9, 0.1);
+    const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.14, 8), mat(0x8a7a5a));
+    shield.rotation.z = Math.PI / 2; shield.position.set(-0.92, 1.1, 0.24);
+    body.add(legL, legR, torso, plate, belly, head, paL, paR, armL, armR, club, shield);
+    height = 2.6;
+    parts = { body: torso, head, armL, armR, legL, legR, weapon: club };
+  } else if (type === 'magmaBlaster') {
+    const core = sph(0.55, 0x3a2a2a, {}, 10);
+    core.position.y = 1.35;
+    const fire = sph(0.3, 0xff8a3a, { emissive: 0xff5a1a, emissiveIntensity: 1.3 }, 10);
+    fire.position.set(0, 1.35, 0.16);
+    for (let i = 0; i < 3; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62 + i * 0.16, 0.06, 6, 14), mat(0xff7a3a, { emissive: 0xff4a1a, emissiveIntensity: 0.8 }));
+      ring.position.y = 1.35;
+      ring.rotation.x = 1.1 + i * 0.3;
+      ring.rotation.y = i * 0.7;
+      body.add(ring);
+    }
+    const eye = sph(0.09, 0xfff0a0, { emissive: 0xffd060, emissiveIntensity: 1.4 }, 8);
+    eye.position.set(0, 1.48, 0.52);
+    const armL = sph(0.16, 0x4a3a3a, {}, 8); armL.position.set(-0.66, 1.2, 0.1);
+    const armR = armL.clone(); armR.position.x = 0.66;
+    body.add(core, fire, eye, armL, armR);
+    height = 1.9;
+    parts = { body: core };
+  } else if (type === 'snowman') {
+    const ball = (r, y, c = 0xf4fbff) => { const s = sph(r, c, {}, 12); s.position.y = y; return s; };
+    const low = ball(0.62, 0.6);
+    const mid = ball(0.48, 1.4);
+    const headm = ball(0.36, 1.98);
+    const eyeL = sph(0.05, 0x1a1a22, {}, 6); eyeL.position.set(-0.13, 2.05, 0.32);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.13;
+    const nose = cone(0.07, 0.3, 0xff8a3a, 6); nose.rotation.x = Math.PI / 2; nose.position.set(0, 1.95, 0.42);
+    const hat = cyl(0.22, 0.24, 0.16, 0x2a2a34, 8); hat.position.y = 2.32;
+    const brim = cyl(0.36, 0.36, 0.04, 0x2a2a34, 10); brim.position.y = 2.24;
+    const armL = box(0.06, 0.66, 0.06, 0x6a4a2a); armL.position.set(-0.62, 1.5, 0); armL.rotation.z = 0.5;
+    const armR = armL.clone(); armR.position.x = 0.62; armR.rotation.z = -0.5;
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.08, 6, 14), mat(0xd94a4a));
+    scarf.rotation.x = Math.PI / 2; scarf.position.y = 1.7;
+    body.add(low, mid, headm, eyeL, eyeR, nose, hat, brim, armL, armR, scarf);
+    height = 2.5;
+    parts = { body: mid, head: headm, armL, armR };
+  } else if (type === 'yeti') {
+    const fur = 0xe8f0f6;
+    const torso = box(1.1, 1.2, 0.8, fur); torso.position.y = 1.5;
+    const belly = box(0.8, 0.7, 0.84, 0xd8e4ec); belly.position.y = 1.35;
+    const head = new THREE.Group(); head.position.y = 2.35;
+    const skull = box(0.7, 0.62, 0.62, fur);
+    const brow = box(0.76, 0.16, 0.66, 0xd0dce4); brow.position.y = 0.2;
+    const jaw = box(0.6, 0.24, 0.5, 0xd8e4ec); jaw.position.set(0, -0.32, 0.1);
+    const tuskL = cone(0.05, 0.2, 0xfffaf0, 5); tuskL.position.set(-0.18, -0.28, 0.32);
+    const tuskR = tuskL.clone(); tuskR.position.x = 0.18;
+    head.add(skull, brow, jaw, tuskL, tuskR);
+    evilEyes(head, 0.02, 0.32, 1.2, 0xff8a4a);
+    const armL = box(0.34, 1.1, 0.36, fur); armL.position.set(-0.78, 1.5, 0);
+    const armR = armL.clone(); armR.position.x = 0.78;
+    const fistL = sph(0.26, 0xd8e4ec, {}, 8); fistL.position.set(-0.8, 0.9, 0.06);
+    const fistR = fistL.clone(); fistR.position.x = 0.8;
+    const legL = box(0.4, 0.9, 0.44, fur); legL.position.set(-0.34, 0.45, 0);
+    const legR = legL.clone(); legR.position.x = 0.34;
+    body.add(torso, belly, head, armL, armR, fistL, fistR, legL, legR);
+    height = 3.1;
+    parts = { body: torso, head, armL, armR, legL, legR };
+  } else if (type === 'bloodSamurai') {
+    const robe = 0x5a1428;
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.05, 1.15, 8), mat(robe));
+    skirt.position.y = 0.6;
+    const torso = box(1.0, 1.0, 0.62, robe); torso.position.y = 1.65;
+    const sash = box(1.06, 0.18, 0.68, 0xff8fa8); sash.position.y = 1.16;
+    const paL = box(0.5, 0.2, 0.7, 0x8a8a92); paL.position.set(-0.68, 2.1, 0);
+    const paR = paL.clone(); paR.position.x = 0.68;
+    const head = new THREE.Group(); head.position.y = 2.55;
+    const mask = box(0.52, 0.56, 0.46, 0xc81f38);
+    const hornL = cone(0.09, 0.5, 0xfff0d0, 6); hornL.position.set(-0.2, 0.45, 0.06); hornL.rotation.z = 0.28;
+    const hornR = hornL.clone(); hornR.position.x = 0.2; hornR.rotation.z = -0.28;
+    const eyeL = sph(0.06, 0xffe46a, { emissive: 0xffb020, emissiveIntensity: 1.4 }, 8); eyeL.position.set(-0.13, 0.05, 0.24);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.13;
+    const teeth = box(0.34, 0.1, 0.06, 0xfff6e0); teeth.position.set(0, -0.18, 0.24);
+    head.add(mask, hornL, hornR, eyeL, eyeR, teeth);
+    // 날개
+    const wingL = box(0.1, 0.9, 0.7, 0x3a0f1c); wingL.position.set(-0.86, 2.0, -0.3); wingL.rotation.z = 0.35;
+    const wingR = wingL.clone(); wingR.position.x = 0.86; wingR.rotation.z = -0.35;
+    const armL = box(0.24, 0.8, 0.26, robe); armL.position.set(-0.62, 1.6, 0);
+    const armR = armL.clone(); armR.position.x = 0.62;
+    const kat1 = swordIn(0xff8fa8, 0x2a0a14, 2.2); kat1.position.set(0.9, 1.2, 0.16); kat1.rotation.z = 0.5;
+    const kat2 = swordIn(0xffc2d8, 0x2a0a14, 2.2); kat2.position.set(-0.9, 1.2, 0.16); kat2.rotation.z = -0.5;
+    body.add(skirt, torso, sash, paL, paR, head, wingL, wingR, armL, armR, kat1, kat2);
+    height = 3.2;
+    parts = { body: torso, head, armL, armR, wingL, wingR, weapon: kat1 };
+  } else if (type === 'titanArmorLord') {
+    const plate = 0xbfd4e8;
+    const legL = box(0.44, 1.1, 0.46, 0x8fa8c0); legL.position.set(-0.42, 0.55, 0);
+    const legR = legL.clone(); legR.position.x = 0.42;
+    const torso = box(1.5, 1.5, 0.86, plate); torso.position.y = 2.1;
+    const chest = box(0.9, 0.8, 0.92, 0xeaf6ff); chest.position.y = 2.3;
+    const paL = box(0.56, 0.42, 0.8, plate); paL.position.set(-1.02, 2.8, 0);
+    const paR = paL.clone(); paR.position.x = 1.02;
+    const head = new THREE.Group(); head.position.y = 3.3;
+    const helm = box(0.78, 0.72, 0.72, plate);
+    const crown = cone(0.3, 0.6, 0x9fd8ff, 5); crown.position.y = 0.6;
+    const visor = box(0.6, 0.1, 0.08, 0x1a2a3a); visor.position.set(0, 0.04, 0.38);
+    head.add(helm, crown, visor);
+    evilEyes(head, 0.1, 0.37, 1.6, 0x9fe8ff);
+    const cape = box(1.5, 2.0, 0.1, 0x5f88b0); cape.position.set(0, 2.0, -0.56); cape.rotation.x = 0.08;
+    const armL = box(0.36, 1.2, 0.4, plate); armL.position.set(-1.06, 2.1, 0);
+    const armR = armL.clone(); armR.position.x = 1.06;
+    const sword = swordIn(0xdff2ff, 0x5a6a7a, 2.6); sword.position.set(1.2, 1.2, 0.14); sword.rotation.z = 0.34;
+    const ice = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), mat(0x9fe8ff, { emissive: 0x4fa8d0, emissiveIntensity: 0.8 }));
+    ice.position.set(0, 1.2, 0.56);
+    body.add(legL, legR, torso, chest, paL, paR, head, cape, armL, armR, sword, ice);
+    height = 4.2;
+    parts = { body: torso, head, armL, armR, legL, legR, weapon: sword };
+  } else if (type === 'incarnation') {
+    const metal = 0x9ab0c4;
+    const hover = new THREE.Group();
+    const core = new THREE.Mesh(new THREE.DodecahedronGeometry(0.8, 0), mat(0x6a7a90));
+    core.position.y = 2.0;
+    const lens = sph(0.34, 0xfff0a8, { emissive: 0xffd040, emissiveIntensity: 1.6 }, 12);
+    lens.position.set(0, 2.0, 0.7);
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.1, 6, 20), mat(0xb8c8d8));
+    ring1.position.y = 2.0; ring1.rotation.x = Math.PI / 2;
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.08, 6, 18), mat(0x8fa8c0));
+    ring2.position.y = 2.0; ring2.rotation.y = Math.PI / 2;
+    const armL = box(0.26, 1.0, 0.26, metal); armL.position.set(-1.0, 1.7, 0); armL.rotation.z = 0.2;
+    const armR = armL.clone(); armR.position.x = 1.0; armR.rotation.z = -0.2;
+    const cannonL = cyl(0.2, 0.24, 0.7, 0x7a8a9a, 8); cannonL.rotation.x = Math.PI / 2; cannonL.position.set(-1.12, 1.18, 0.4);
+    const cannonR = cannonL.clone(); cannonR.position.x = 1.12;
+    const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.14, 0.9, 8), mat(metal)); legL.position.set(-0.34, 0.55, 0);
+    const legR = legL.clone(); legR.position.x = 0.34;
+    hover.add(core, lens, ring1, ring2, armL, armR, cannonL, cannonR, legL, legR);
+    body.add(hover);
+    height = 3.0;
+    parts = { body: core, head: lens, armL, armR, ring1, ring2 };
+  } else if (type === 'winterGuardian') {
+    const cube = box(1.7, 1.7, 1.7, 0xdfeefc);
+    cube.position.y = 2.0;
+    const frame = box(1.82, 1.82, 1.82, 0x9fc8e8);
+    frame.position.y = 2.0;
+    frame.scale.set(1, 1, 1);
+    // 속이 보이도록 프레임을 살짝 크게 두고 큐브를 앞에
+    const core = sph(0.5, 0xfff6b0, { emissive: 0xffe060, emissiveIntensity: 1.2 }, 12);
+    core.position.y = 2.0;
+    const eyeL = box(0.24, 0.1, 0.08, 0x2a3a4a); eyeL.position.set(-0.32, 2.2, 0.88);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.32;
+    const rune = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 6, 18), mat(0xbfe9ff, { emissive: 0x6fb8e0, emissiveIntensity: 0.9 }));
+    rune.position.set(0, 2.0, 0.9);
+    const floatL = box(0.5, 0.5, 0.5, 0xd8ecff); floatL.position.set(-1.4, 1.3, 0);
+    const floatR = floatL.clone(); floatR.position.x = 1.4;
+    body.add(frame, cube, core, eyeL, eyeR, rune, floatL, floatR);
+    height = 3.2;
+    parts = { body: cube, head: cube, core, frame, floatL, floatR };
+  } else if (type === 'abyssBat') {
+    const c = 0x3a2440;
+    const torso = sph(0.42, c, {}, 10); torso.position.y = 1.4;
+    const headm = sph(0.26, 0x4a2c50, {}, 8); headm.position.set(0, 1.8, 0.24);
+    const earL = cone(0.08, 0.3, c, 4); earL.position.set(-0.14, 2.04, 0.22);
+    const earR = earL.clone(); earR.position.x = 0.14;
+    const eyeL = sph(0.05, 0xff5a3a, { emissive: 0xff2a1a, emissiveIntensity: 1.4 }, 6); eyeL.position.set(-0.09, 1.82, 0.46);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.09;
+    const wingL = box(0.9, 0.06, 0.5, 0x2a1830); wingL.position.set(-0.86, 1.5, 0); wingL.rotation.z = 0.2;
+    const wingR = wingL.clone(); wingR.position.x = 0.86; wingR.rotation.z = -0.2;
+    const tail = box(0.08, 0.08, 0.7, c); tail.position.set(0, 1.2, -0.5);
+    body.add(torso, headm, earL, earR, eyeL, eyeR, wingL, wingR, tail);
+    height = 1.8;
+    parts = { body: torso, head: headm, wingL, wingR };
+  } else if (type === 'abyssGuardian') {
+    const dark = 0x2a1a30;
+    const legL = box(0.34, 0.95, 0.36, dark); legL.position.set(-0.3, 0.48, 0);
+    const legR = legL.clone(); legR.position.x = 0.3;
+    const torso = box(1.1, 1.1, 0.66, dark); torso.position.y = 1.75;
+    const chest = box(0.66, 0.5, 0.72, 0x6a2a4a); chest.position.y = 1.9;
+    const paL = box(0.42, 0.28, 0.6, 0x4a2a4a); paL.position.set(-0.76, 2.3, 0);
+    const paR = paL.clone(); paR.position.x = 0.76;
+    const head = new THREE.Group(); head.position.y = 2.7;
+    const helm = box(0.58, 0.56, 0.54, dark);
+    const hornL = cone(0.1, 0.6, 0x8a2a3a, 5); hornL.position.set(-0.3, 0.4, 0); hornL.rotation.z = 0.5;
+    const hornR = hornL.clone(); hornR.position.x = 0.3; hornR.rotation.z = -0.5;
+    head.add(helm, hornL, hornR);
+    evilEyes(head, 0.06, 0.28, 1.3, 0xff5a3a);
+    const cape = box(1.2, 1.7, 0.08, 0x1a0e20); cape.position.set(0, 1.7, -0.42); cape.rotation.x = 0.1;
+    const armL = box(0.26, 0.9, 0.3, dark); armL.position.set(-0.76, 1.75, 0);
+    const armR = armL.clone(); armR.position.x = 0.76;
+    const blade = swordIn(0xff5a3a, 0x1a0a14, 2.2); blade.position.set(0.86, 1.0, 0.12); blade.rotation.z = 0.4;
+    body.add(legL, legR, torso, chest, paL, paR, head, cape, armL, armR, blade);
+    height = 3.6;
+    parts = { body: torso, head, armL, armR, legL, legR, weapon: blade };
   } else {
     const b = box(0.5, 1.2, 0.3, 0x7a6a5a); b.position.y = 0.6;
     body.add(b);
@@ -562,6 +803,19 @@ export function makeNpc(kind) {
   const body = new THREE.Group();
   g.add(body);
 
+  const LOOK = {
+    guide: { dress: 0x4a6a5a, hair: 0x6a4a2a, hat: null },
+    craft: { dress: 0x7a4a32, hair: 0x3a2a1a, hat: null },
+    enhance: { dress: 0x4a4a6a, hair: 0x2a2a3a, hat: 0x8a8aa0 },
+    pawn: { dress: 0x6a5a32, hair: 0x4a3a22, hat: null },
+    general: { dress: 0x3a5a6a, hair: 0x4a3a2a, hat: null },
+    alchemy: { dress: 0x5a3a6a, hair: 0x3a2a4a, hat: null },
+    salvage: { dress: 0x5a5a5a, hair: 0x3a3a3a, hat: 0x6a6a70 },
+    daily: { dress: 0xa85a4a, hair: 0x5a3a22, hat: null },
+    market: { dress: 0x3a4a6a, hair: 0x4a3a2a, hat: null },
+    dashMaster: { dress: 0x3a6a7a, hair: 0x2a3a4a, hat: null }
+  }[kind];
+
   const mk = (dressColor, hairColor, hat, extra) => {
     const legL = box(0.18, 0.55, 0.2, 0x8a7a6a);
     legL.position.set(-0.14, 0.3, 0);
@@ -593,8 +847,9 @@ export function makeNpc(kind) {
     return { body, head };
   };
 
-  if (kind === 'luna') {
-    const p = mk(0x4a6a5a, 0x6a4a2a, null);
+  const L = LOOK || { dress: 0x5a6a5a, hair: 0x4a3a2a, hat: null };
+  if (kind === 'guide') {
+    const p = mk(L.dress, L.hair, null);
     // 꽃 목걸이
     for (let i = 0; i < 5; i++) {
       const f = sph(0.05, [0xffb7cd, 0xfff0b8, 0xbfe9ff][i % 3], {}, 6);
@@ -602,10 +857,10 @@ export function makeNpc(kind) {
       f.position.set(Math.cos(a) * 0.2, 1.45, Math.sin(a) * 0.16 + 0.1);
       p.body.add(f);
     }
-  } else if (kind === 'popo') {
-    const apron = box(0.5, 0.55, 0.05, 0xf3e6cc);
+  } else if (kind === 'craft') {
+    const apron = box(0.5, 0.55, 0.05, 0x5a3a2a);
     apron.position.set(0, 0.95, 0.27);
-    mk(0x8a6a4a, 0x4a3a2a, null, apron);
+    mk(L.dress, L.hair, null, apron);
     const hammer = new THREE.Group();
     const handle = box(0.06, 0.6, 0.06, 0x8a6a45);
     handle.position.y = 0.3;
@@ -615,17 +870,62 @@ export function makeNpc(kind) {
     hammer.position.set(0.5, 0.9, 0.1);
     hammer.rotation.z = -0.4;
     body.add(hammer);
-  } else if (kind === 'broker') {
+  } else if (kind === 'enhance') {
+    mk(L.dress, L.hair, L.hat);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), mat(0xbfe9ff, { emissive: 0x6fb8e0, emissiveIntensity: 1 }));
+    gem.position.set(0.34, 1.28, 0.2);
+    body.add(gem);
+  } else if (kind === 'pawn') {
+    mk(L.dress, L.hair, null);
+    const scale = new THREE.Group();
+    const beam = box(0.5, 0.05, 0.05, 0xc9a45c); beam.position.y = 0.55;
+    const panL = cyl(0.16, 0.16, 0.04, 0xc9a45c, 8); panL.position.set(-0.24, 0.5, 0);
+    const panR = panL.clone(); panR.position.x = 0.24;
+    scale.add(beam, panL, panR);
+    scale.position.set(-0.48, 1.0, 0.2);
+    body.add(scale);
+  } else if (kind === 'general') {
+    mk(L.dress, L.hair, null);
+    for (let i = 0; i < 3; i++) {
+      const jar = cyl(0.07, 0.09, 0.18, [0xffa9bd, 0xa8e6cf, 0xffe4a0][i], 8);
+      jar.position.set(-0.16 + i * 0.16, 1.02, 0.28);
+      body.add(jar);
+    }
+  } else if (kind === 'alchemy') {
+    mk(L.dress, L.hair, null);
+    const flask = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), mat(0xa8e6cf, { transparent: true, opacity: 0.9, emissive: 0x4fa88a, emissiveIntensity: 0.4 }));
+    flask.position.set(0.36, 1.22, 0.24);
+    const neck = cyl(0.03, 0.03, 0.12, 0xd8f0e8, 6);
+    neck.position.set(0.36, 1.36, 0.24);
+    body.add(flask, neck);
+  } else if (kind === 'salvage') {
+    mk(L.dress, L.hair, L.hat);
+    const gear = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.06, 8), mat(0x8a8a92));
+    gear.rotation.x = Math.PI / 2; gear.position.set(-0.42, 1.2, 0.24);
+    body.add(gear);
+  } else if (kind === 'daily') {
+    mk(L.dress, L.hair, null);
+    const gift = box(0.26, 0.26, 0.26, 0xd94a4a);
+    gift.position.set(0.42, 1.16, 0.24);
+    const ribbon = box(0.28, 0.06, 0.28, 0xffe4a0);
+    ribbon.position.copy(gift.position);
+    body.add(gift, ribbon);
+  } else if (kind === 'market') {
     const ledger = box(0.3, 0.4, 0.06, 0xfffaf1);
     ledger.position.set(-0.42, 1.2, 0.2);
     ledger.rotation.x = -0.5;
     const quill = cyl(0.012, 0.02, 0.32, 0xffffff, 4);
     quill.position.set(-0.3, 1.4, 0.24);
     quill.rotation.z = 0.5;
-    mk(0x3a4a6a, 0x4a3a2a, null, ledger);
+    mk(L.dress, L.hair, null, ledger);
     body.add(quill);
+  } else if (kind === 'dashMaster') {
+    mk(L.dress, L.hair, null);
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.05, 6, 12), mat(0x9fe0ff));
+    scarf.rotation.x = Math.PI / 2; scarf.position.y = 1.5;
+    body.add(scarf);
   } else {
-    mk(0x5a6a5a, 0x4a3a2a, null);
+    mk(L.dress, L.hair, L.hat);
   }
 
   g.userData.kind = 'npc';

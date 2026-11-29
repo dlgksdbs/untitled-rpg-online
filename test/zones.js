@@ -6,7 +6,7 @@ const path = require('path');
 const puppeteer = require('/workspace/.cache/uitest/node_modules/puppeteer');
 const mod = require('../server.js');
 const srv = (mod.server || mod).listen(3113, () => console.log('zones server 3113'));
-const OUT = '/workspace/screenshots-untitled-rpg-zones';
+const OUT = '/workspace/screenshots-umaerpg-zones-2026-11-29';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
@@ -26,16 +26,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.waitForFunction('window.__ready===true', { timeout: 40000 });
   await p.click('#startBtn');
   await sleep(1200);
-  const zones = ['village', 'forest', 'cave', 'desert', 'spring', 'dojo', 'winter'];
+  const zones = ['luna', 'goblin', 'bluewater', 'cave', 'desert', 'lava', 'abyss', 'maple', 'dojo', 'glacier', 'edge', 'winter1', 'winter2', 'winter3'];
   for (const z of zones) {
     await p.evaluate((zz) => window.__api.travel(zz), z);
-    await sleep(1800);
+    await sleep(2400);
     const info = await p.evaluate(() => ({ fps: window.__api.fps(), calls: window.__api.drawCalls(), monsters: window.__game.monsters.length, pos: window.__game.hero.position.toArray().map((v) => Math.round(v)) }));
     console.log(z, JSON.stringify(info));
     await p.screenshot({ path: path.join(OUT, z + '.png') });
   }
   // 정면 샷: 숲에서 몬스터 무리 쪽으로 카메라
-  await p.evaluate(() => window.__api.travel('forest'));
+  await p.evaluate(() => window.__api.enter('goblin'));
   await sleep(1500);
   await p.evaluate(() => {
     const g = window.__game;
