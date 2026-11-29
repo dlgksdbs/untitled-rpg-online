@@ -2563,17 +2563,23 @@ export class Game {
     const show = this.state.zone === 'luna';
     const w = window.innerWidth, h = window.innerHeight;
     const v = new THREE.Vector3();
+    const list = [];
     for (const { f, el } of this.facLabels) {
       if (!show) { el.style.display = 'none'; continue; }
       v.set(f.x, 2.9, f.z).project(this.camera);
-      if (v.z > 1) { el.style.display = 'none'; continue; }
-      const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
       const d = Math.hypot(f.x - this.hero.position.x, f.z - this.hero.position.z);
-      if (d > 46) { el.style.display = 'none'; continue; }
-      el.style.display = 'block';
-      el.style.transform = `translate(-50%,-100%) translate(${x}px,${y}px)`;
-      el.style.opacity = String(clamp(1.2 - d / 50, 0.25, 1));
+      if (v.z > 1 || d > 34) { el.style.display = 'none'; continue; }
+      list.push({ el, d, x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h });
     }
+    list.sort((a, b) => a.d - b.d);
+    // 가까운 4곳만 — 라벨이 서로 겹쳐 마을이 답답해 보이지 않게
+    list.forEach((it, i) => {
+      if (i >= 4) { it.el.style.display = 'none'; return; }
+      it.el.style.display = 'block';
+      it.el.style.transform = `translate(-50%,-100%) translate(${it.x}px,${it.y}px)`;
+      it.el.style.opacity = String(clamp(1.25 - it.d / 40, 0.35, 1));
+      it.el.classList.toggle('near', it.d < 15);
+    });
   }
 
   /* ── 카메라 ───────────────────────────── */

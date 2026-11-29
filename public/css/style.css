@@ -654,3 +654,7 @@ button { font-family: inherit; border: none; background: none; color: inherit; c
 #actions > button, #actions > div { pointer-events: auto; }
 #actions #skillSlots, #actions #potions { pointer-events: none; }
 #actions #skillSlots > *, #actions #potions > * { pointer-events: auto; }
+
+/* 먼 시설은 이름만, 가까운 시설만 설명까지 */
+.faclabel:not(.near) small { display: none; }
+.faclabel small { font-size: 10px; opacity: .8; }
