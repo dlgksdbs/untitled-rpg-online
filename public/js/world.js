@@ -1421,18 +1421,19 @@ function gateScenery(zoneId, g, group, radius) {
   const dx = Math.sin(a), dz = Math.cos(a);
   const px = Math.cos(a), pz = -Math.sin(a);
   if (g.kind === 'bridge') {
-    const deck = box(8.0, 0.26, 18, 0xb08a5a);
-    deck.position.set(g.x - dx * 8, 0.16, g.z - dz * 8);
+    // 다리는 문 바깥(맵 밖)으로만 뻗는다 — 안쪽 도착 카메라를 가리지 않게
+    const deck = box(8.0, 0.26, 20, 0xb08a5a);
+    deck.position.set(g.x + dx * 9, 0.16, g.z + dz * 9);
     deck.rotation.y = a;
     group.add(deck);
     for (const side of [-1, 1]) {
-      for (let i = -4; i <= 4; i++) {
+      for (let i = 0; i <= 4; i++) {
         const post = cyl(0.14, 0.18, 1.6, 0x8a6a45, 5);
-        post.position.set(g.x - dx * (8 + i * 2.6) + px * side * 4, 0.9, g.z - dz * (8 + i * 2.6) + pz * side * 4);
+        post.position.set(g.x + dx * (2 + i * 4) + px * side * 4, 0.9, g.z + dz * (2 + i * 4) + pz * side * 4);
         group.add(post);
       }
-      const rail = box(0.16, 0.16, 23, 0x8a6a45);
-      rail.position.set(g.x - dx * 8 + px * side * 4, 1.7, g.z - dz * 8 + pz * side * 4);
+      const rail = box(0.16, 0.16, 19, 0x8a6a45);
+      rail.position.set(g.x + dx * 9 + px * side * 4, 1.7, g.z + dz * 9 + pz * side * 4);
       rail.rotation.y = a;
       group.add(rail);
     }
