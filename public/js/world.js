@@ -636,9 +636,9 @@ function mountains(clearRadius, color, s = 1) {
     const count = ring ? 22 : 30;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + R(-0.05, 0.05);
-      const h = (ring ? R(58, 96) : R(28, 50)) * s;
-      const rad = (ring ? R(50, 80) : R(30, 52)) * s;
-      const r = clearRadius + (ring ? 200 : 105) + R(-8, 40);
+      const h = (ring ? R(70, 120) : R(38, 70)) * s;
+      const rad = (ring ? R(60, 95) : R(40, 70)) * s;
+      const r = clearRadius + (ring ? 320 : 210) + R(-10, 50);
       const shade = base.clone().lerp(new THREE.Color(0x8fb0c8), ring ? 0.22 : 0.1).offsetHSL(0, -0.06, R(-0.05, 0.0));
       peaks.push({ x: Math.cos(a) * r, y: h * 0.5 - h * 0.34, z: Math.sin(a) * r, rad, h, rot: R(0, 3), sx: R(0.85, 1.45), col: shade.getHex() });
       const sideH = h * R(0.5, 0.75);
