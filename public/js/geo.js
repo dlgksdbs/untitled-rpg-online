@@ -111,6 +111,28 @@ function mergeList(list) {
   return geo;
 }
 
+/* 메시 여러 개를 재질별로 합쳐 하나의 그룹으로 — 나무·덤불처럼 조각이 많은 정적 오브젝트의 드로우콜을 줄인다 */
+export function mergeByMaterial(meshes) {
+  const groups = new Map();
+  for (const m of meshes) {
+    if (!m || !m.geometry || !m.material) continue;
+    let list = groups.get(m.material);
+    if (!list) { list = []; groups.set(m.material, list); }
+    m.updateMatrix();
+    list.push({ geo: m.geometry, matrix: m.matrix.clone() });
+  }
+  const out = new THREE.Group();
+  for (const [mat, list] of groups) {
+    const mesh = new THREE.Mesh(mergeList(list), mat);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    out.add(mesh);
+  }
+  return out;
+}
+
 /* 재질 팔레트 — 캐릭터마다 따로 만들어 피격 섬광이 다른 캐릭터로 번지지 않게 한다 */
 export function matSet(defs) {
   const out = {};

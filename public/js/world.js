@@ -6,6 +6,7 @@
    → 겨울성 1관문 → 2관문 → 3관문 */
 import * as THREE from '../vendor/three.module.min.js';
 import { box, sph, cone, cyl, mat } from './actors.js';
+import { mergeByMaterial } from './geo.js';
 import { ZONE_BY_ID, GATES, FACILITIES } from './data.js';
 import { tmat, tex, flatMat, signMat, signTexture, skyDome, glowSprite, flow, cloudTexture, portalTexture } from './textures.js';
 
@@ -102,10 +103,18 @@ function water(radius, color = 0x4f9fc8, y = -0.15, opts = {}) {
 function tree(x, z, s = 1, leaf = 0x5f9a4a, pine = false) {
   const g = new THREE.Group();
   const h = 2.7 * s;
+  const parts = [];
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15 * s, 0.3 * s, h, 7), tmat('bark', { rx: 1.6, ry: 2.4 }));
   trunk.position.y = h * 0.5;
   trunk.rotation.z = R(-0.05, 0.05);
-  g.add(trunk);
+  parts.push(trunk);
+  // 가지 두 개
+  for (const side of [-1, 1]) {
+    const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.05 * s, 0.09 * s, 1.1 * s, 5), tmat('bark', { rx: 1, ry: 1 }));
+    branch.position.set(side * 0.34 * s, h * 0.8, R(-0.15, 0.15) * s);
+    branch.rotation.z = side * 0.75;
+    parts.push(branch);
+  }
 
   if (pine) {
     for (let i = 0; i < 3; i++) {
@@ -114,12 +123,10 @@ function tree(x, z, s = 1, leaf = 0x5f9a4a, pine = false) {
         tmat('leaf_pine', { rx: 2, ry: 1.4, color: leaf, flat: true })
       );
       layer.position.y = (2.1 + i * 1.45) * s;
-      layer.castShadow = true;
-      g.add(layer);
-      // 눈 얹힘
+      parts.push(layer);
       const cap = new THREE.Mesh(new THREE.ConeGeometry((1.05 - i * 0.26) * s, 0.85 * s, 8), tmat('snow', { rx: 2, ry: 1 }));
       cap.position.y = (2.85 + i * 1.45) * s;
-      g.add(cap);
+      parts.push(cap);
     }
   } else {
     const tint = new THREE.Color(leaf);
@@ -138,10 +145,11 @@ function tree(x, z, s = 1, leaf = 0x5f9a4a, pine = false) {
       blob.position.set(bx * s, by * s, bz * s);
       blob.scale.y = 0.85;
       blob.rotation.y = R(0, 3);
-      blob.castShadow = false;
-      g.add(blob);
+      parts.push(blob);
     }
   }
+  // 조각을 재질별로 합쳐 드로우콜을 줄인다 (나무 한 그루 = 2~3 콜)
+  g.add(mergeByMaterial(parts));
   g.position.set(x, 0, z);
   g.userData.collide = 0.5 * s;
   return g;
@@ -149,18 +157,18 @@ function tree(x, z, s = 1, leaf = 0x5f9a4a, pine = false) {
 
 function giantMaple(x, z, s = 1) {
   const g = new THREE.Group();
+  const parts = [];
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5 * s, 0.95 * s, 6.4 * s, 8), tmat('bark', { rx: 2, ry: 3 }));
   trunk.position.y = 3.2 * s;
   trunk.rotation.z = R(-0.08, 0.08);
-  g.add(trunk);
+  parts.push(trunk);
   for (let i = 0; i < 6; i++) {
     const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(R(1.9, 3.1) * s, 1),
       tmat('leaf_maple', { rx: 2, ry: 2, color: pick([0xe095ab, 0xeaa9bd, 0xd0809a, 0xf3bcce]), flat: true }));
     blob.position.set(R(-2.7, 2.7) * s, (5.6 + R(0, 3.0)) * s, R(-2.7, 2.7) * s);
     blob.scale.y = 0.82;
     blob.rotation.set(R(0, 1), R(0, 3), R(0, 1));
-    blob.castShadow = true;
-    g.add(blob);
+    parts.push(blob);
   }
   // 뿌리
   for (let i = 0; i < 4; i++) {
@@ -169,8 +177,9 @@ function giantMaple(x, z, s = 1) {
     root.position.set(Math.cos(a) * 0.55 * s, 0.35 * s, Math.sin(a) * 0.55 * s);
     root.rotation.z = Math.cos(a) * 0.55;
     root.rotation.x = -Math.sin(a) * 0.55;
-    g.add(root);
+    parts.push(root);
   }
+  g.add(mergeByMaterial(parts));
   g.position.set(x, 0, z);
   g.userData.collide = 1.0 * s;
   return g;
@@ -178,19 +187,20 @@ function giantMaple(x, z, s = 1) {
 
 function bush(x, z, s = 1, color = 0x6fbf5a) {
   const g = new THREE.Group();
+  const parts = [];
   for (let i = 0; i < 3; i++) {
     const b = new THREE.Mesh(new THREE.IcosahedronGeometry(R(0.42, 0.72) * s, 1),
       tmat('leaf', { rx: 2, ry: 2, color: new THREE.Color(color).multiplyScalar(0.9 + i * 0.05).getHex(), flat: true }));
     b.position.set(R(-0.45, 0.45) * s, R(0.28, 0.5) * s, R(-0.45, 0.45) * s);
     b.scale.y = 0.78;
-    b.castShadow = true;
-    g.add(b);
+    parts.push(b);
   }
   if (Math.random() < 0.35) {
     const berry = new THREE.Mesh(new THREE.IcosahedronGeometry(0.045 * s, 0), colorMat(0xff8a9a));
     berry.position.set(R(-0.3, 0.3) * s, 0.58 * s, R(-0.3, 0.3) * s);
-    g.add(berry);
+    parts.push(berry);
   }
+  g.add(mergeByMaterial(parts));
   g.position.set(x, 0, z);
   g.userData.collide = 0.45 * s;
   return g;
