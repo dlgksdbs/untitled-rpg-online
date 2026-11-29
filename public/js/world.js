@@ -744,17 +744,17 @@ export function buildZone(zoneId) {
     totem.userData.collide = 1.4;
     add(totem);
     // 남쪽 루나마을 다리
-    const bridgeDeck = box(9, 0.3, 24, 0xb08a5a);
-    bridgeDeck.position.set(0, 0.18, 90);
+    const bridgeDeck = box(9, 0.3, 16, 0xb08a5a);
+    bridgeDeck.position.set(0, 0.18, 94);
     group.add(bridgeDeck);
     for (const side of [-1, 1]) {
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 4; i++) {
         const post = cyl(0.16, 0.2, 2.0, 0x8a6a45, 5);
-        post.position.set(side * 4.6, 1.0, 80 + i * 4);
+        post.position.set(side * 4.6, 1.0, 88 + i * 4.6);
         group.add(post);
       }
-      const rail = box(0.14, 0.14, 24, 0x8a6a45);
-      rail.position.set(side * 4.6, 1.9, 90);
+      const rail = box(0.14, 0.14, 16, 0x8a6a45);
+      rail.position.set(side * 4.6, 1.9, 94);
       group.add(rail);
     }
     scatter(group, 76, 20, 106, (x, z) => tree(x, z, R(1.4, 2.8), pick([0x5f9a4a, 0x74ad57, 0x4f8a3f])), { center: [0, 88], clear: 18, avoid: (x, z) => Math.hypot(x - 76, z + 6) < 32 || Math.hypot(x + 70, z - 26) < 30 });
