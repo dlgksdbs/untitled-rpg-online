@@ -355,6 +355,20 @@ export const ZONES = [
     skills: []
   },
   {
+    id: 'hongwol', num: 14, name: '홍월단', sub: '비릿한 피 냄새 뒤로 번지는 아찔한 벚꽃 향', level: 80, rec: 95,
+    palette: { sky: 0xd88fa0, fog: 0xe8b8c4, ground: 0x7a5a56, path: 0xb08a86, accent: 0xff9ab0 },
+    theme: 'hongwol',
+    monsters: [
+      { type: 'bloodSamurai', name: '선혈 사무라이', lv: 90, hp: 120000, atk: 640, speed: 2.6, exp: 60000, gold: 12000, count: 6, scale: 1.25, drops: [['bloodShard', 0.5], ['brokenBlood', 0.02], ['katanaLeather', 0.35]] }
+    ],
+    skills: [['bloodslash', 0.03]]
+  },
+  {
+    id: 'gateway', num: 15, name: '???', sub: '새로운 곳으로 갈 준비가 된 자만이…', level: 55, rec: 55, safe: true,
+    palette: { sky: 0x2a3450, fog: 0x4a5a78, ground: 0x4a5468, path: 0x6a7288, accent: 0xd8e4ff },
+    theme: 'gateway'
+  },
+  {
     id: 'abyss', num: 13, name: '나락화', sub: '심층 최하부입니다. 잘못하면 즉사입니다', level: 55, rec: 55,
     palette: { sky: 0x120c18, fog: 0x241a2e, ground: 0x3a2438, path: 0x4a2a3a, accent: 0xff5a3a },
     theme: 'abyss',
@@ -396,23 +410,27 @@ export const GATES = {
     { to: 'lava', x: -92, z: -70, label: '심층 용암 호수', via: '가장 깊은 통로', kind: 'cave' }
   ],
   desert: [
-    { to: 'bluewater', x: -110, z: 0, label: '푸른 색의 물', via: '호수 건너편', kind: 'bridge' }
+    { to: 'bluewater', x: -110, z: 0, label: '푸른 색의 물', via: '호수 건너편', kind: 'bridge' },
+    { to: 'maple', x: 0, z: -120, label: '메이플 월드', via: '사막 북쪽 길', kind: 'gate' }
   ],
   lava: [
     { to: 'cave', x: 68, z: 82, label: '지하 동굴', via: '용암 통로', kind: 'cave' },
-    { to: 'maple', x: 0, z: -98, label: '메이플 월드', via: '용암 굴길', kind: 'cave' },
     { to: 'abyss', x: -88, z: -44, label: '나락화', via: '나락 구멍', kind: 'cave' }
   ],
   abyss: [
     { to: 'lava', x: 0, z: 88, label: '심층 용암 호수', via: '나락 구멍', kind: 'cave' }
   ],
   maple: [
-    { to: 'lava', x: 0, z: 110, label: '심층 용암 호수', via: '용암 굴길', kind: 'cave' },
+    { to: 'desert', x: 0, z: 110, label: '고대 사막', via: '모래 언덕길', kind: 'gate' },
     { to: 'dojo', x: 0, z: -110, label: '무사관', via: '단풍 오르막', kind: 'gate' }
   ],
   dojo: [
     { to: 'maple', x: 0, z: 100, label: '메이플 월드', via: '단풍 내리막', kind: 'gate' },
-    { to: 'glacier', x: 0, z: -100, label: '파라밤 빙하', via: '설산 길', kind: 'snow' }
+    { to: 'glacier', x: 0, z: -100, label: '파라밤 빙하', via: '설산 길', kind: 'snow' },
+    { to: 'hongwol', x: 100, z: 0, label: '홍월단', via: '벚꽃길', kind: 'gate' }
+  ],
+  hongwol: [
+    { to: 'dojo', x: -100, z: 0, label: '무사관', via: '벚꽃길', kind: 'gate' }
   ],
   glacier: [
     { to: 'dojo', x: 0, z: 110, label: '무사관', via: '설산 길', kind: 'snow' },
@@ -431,8 +449,53 @@ export const GATES = {
     { to: 'winter3', x: 0, z: -88, label: '겨울성 3관문', via: '얼음 계단', kind: 'snow' }
   ],
   winter3: [
-    { to: 'winter2', x: 0, z: 88, label: '겨울성 2관문', via: '얼음 계단', kind: 'snow' }
+    { to: 'winter2', x: 0, z: 88, label: '겨울성 2관문', via: '얼음 계단', kind: 'snow' },
+    { to: 'gateway', x: 0, z: -88, label: '???', via: '봉인된 문', kind: 'snow' }
+  ],
+  gateway: [
+    { to: 'winter3', x: 0, z: 64, label: '겨울성 3관문', via: '봉인된 문', kind: 'snow' }
   ]
+};
+
+/* ── 1세계 월드 배치 ────────────────────────────────────
+   한 장의 땅 위에 모든 구역을 실제 좌표로 펼친다. 구역 사이는
+   다리·길·성문·동굴 통로로 실제로 걸어서 이어진다(페이드 없음).
+   x → 동쪽, z → 남쪽. 각 구역 r은 경계(성벽·절벽) 반경. */
+export const WORLD = {
+  center: [250, -1250],
+  zones: {
+    luna:      { x: 0,    z: 0,     r: 42 },
+    goblin:    { x: 0,    z: -260,  r: 110 },
+    bluewater: { x: 340,  z: -260,  r: 100 },
+    desert:    { x: 700,  z: -260,  r: 130 },
+    maple:     { x: 700,  z: -620,  r: 120 },
+    dojo:      { x: 700,  z: -960,  r: 110 },
+    hongwol:   { x: 1010, z: -960,  r: 110 },
+    glacier:   { x: 700,  z: -1300, r: 120 },
+    edge:      { x: 700,  z: -1600, r: 120 },
+    winter1:   { x: 700,  z: -1880, r: 105 },
+    winter2:   { x: 700,  z: -2110, r: 105 },
+    winter3:   { x: 700,  z: -2340, r: 105 },
+    gateway:   { x: 700,  z: -2560, r: 70 },
+    cave:      { x: -330, z: -260,  r: 112 },
+    lava:      { x: -330, z: -600,  r: 112 },
+    abyss:     { x: -330, z: -930,  r: 100 }
+  }
+};
+
+/* 구역 사이 연결로의 모양 — 다리/성문/동굴/눈길 */
+export const LINK_KIND = {
+  'luna>goblin': 'bridge', 'goblin>luna': 'bridge',
+  'bluewater>desert': 'bridge', 'desert>bluewater': 'bridge',
+  'bluewater>goblin': 'bridge', 'goblin>bluewater': 'bridge',
+  'goblin>cave': 'cave', 'cave>goblin': 'cave',
+  'cave>lava': 'cave', 'lava>cave': 'cave',
+  'lava>abyss': 'cave', 'abyss>lava': 'cave',
+  'glacier>edge': 'snow', 'edge>glacier': 'snow',
+  'edge>winter1': 'snow', 'winter1>edge': 'snow',
+  'winter1>winter2': 'gate', 'winter2>winter1': 'gate',
+  'winter2>winter3': 'gate', 'winter3>winter2': 'gate',
+  'winter3>gateway': 'gate', 'gateway>winter3': 'gate'
 };
 
 /* 표시용: 레벨 구간 · 동선 설명 · 입구 · 보스 위치 (제없알 위키 기준) */
@@ -444,8 +507,10 @@ const ZONE_META = {
   desert: { range: '10~25', route: '푸른 색의 물을 건너 진입 · 거대 피라미드와 피라미드 수호자', spawn: [-76, 0], bossAt: null, entryLook: [20, -88] },
   lava: { range: '25~28', route: '지하 동굴 가장 깊은 곳 → 용암 골렘·마그마 블래스터', spawn: [50, 60], bossAt: null },
   abyss: { range: '55', route: '심층 용암 호수의 나락 구멍 → 나락화 박쥐·수호자', spawn: [0, 66], bossAt: [0, -45] },
-  maple: { range: '28~35', route: '용암 굴길 → 단풍나무 숲 메이플 월드(무사)', spawn: [0, 88], bossAt: null },
+  maple: { range: '28~35', route: '고대 사막 북쪽 길 → 단풍나무 숲 메이플 월드(무사)', spawn: [0, 88], bossAt: null },
   dojo: { range: '35~40', route: '메이플 월드 깊숙한 오르막 → 일본식 무사관(선혈의 사무라이)', spawn: [0, 78], bossAt: [0, -52] },
+  hongwol: { range: '80~120', route: '무사관 동쪽 벚꽃길 → 홍월단(선혈 사무라이·낙화참 성배)', spawn: [-88, 0], bossAt: null },
+  gateway: { range: '50~55', route: '겨울성 3관문 뒤편 → 봉인된 문(2세계로 가는 준비)', spawn: [0, 60], bossAt: null },
   glacier: { range: '40~45', route: '설산 길 → 파라밤 빙하(눈사람)', spawn: [0, 88], bossAt: null },
   edge: { range: '45~50', route: '빙하 갈림길 → 일각지대(예티) · 겨울성 입구', spawn: [0, 88], bossAt: null },
   winter1: { range: '50~52', route: '겨울성 성문 → 1관문(타이탄 아머로드)', spawn: [0, 62], bossAt: [0, -58] },
@@ -560,6 +625,18 @@ export const QUESTS = [
     goal: { kind: 'boss', zone: 'dojo' },
     text: '무사관의 선혈의 사무라이를 처치해 주세요. 일섬은 대시로, 선혈 슬래쉬는 딜 타임으로!',
     reward: { gold: 40000, exp: 60000, skills: ['iai', 'bloodslash'], items: { bloodShard: 10 } }
+  },
+  {
+    id: 'q16', title: '겨울성의 수호신 처치', giver: '이슬',
+    goal: { kind: 'boss', zone: 'winter3' },
+    text: '겨울성 3관문의 수호신을 처치해 주세요. 큐브가 노랗게 빛날 때가 딜 타이밍이에요.',
+    reward: { gold: 60000, exp: 120000, items: { warmCold: 3, primordialOre: 1 } }
+  },
+  {
+    id: 'q17', title: '홍월단의 선혈 사무라이', giver: '이슬',
+    goal: { kind: 'kill', zone: 'hongwol', type: 'bloodSamurai', count: 3 },
+    text: '무사관 동쪽 벚꽃길로 이어지는 홍월단에서 선혈 사무라이 3마리를 처치해 주세요.',
+    reward: { gold: 80000, exp: 200000, items: { brokenBlood: 1, bloodShard: 10 } }
   }
 ];
 
@@ -603,11 +680,65 @@ export const ALCHEMY = [
     desc: '겨울성 세 관문의 재료를 뭉친다'
   },
   {
+    id: 'acc_ringGoblin', name: '고블린 코어 반지', icon: '💍', out: { kind: 'acc', acc: 'ringGoblin', n: 1 },
+    mats: { goblinCore: 1, goblinBlood: 12 }, gold: 3000, desc: '품질 1~100% · 반지 슬롯'
+  },
+  {
+    id: 'acc_earFrost', name: '서리 귀걸이', icon: '❄️', out: { kind: 'acc', acc: 'earFrost', n: 1 },
+    mats: { frostCrystal: 4, snowball: 8 }, gold: 2500, desc: '품질 1~100% · 귀걸이 슬롯'
+  },
+  {
+    id: 'acc_ringBlood', name: '선혈 반지', icon: '💍', out: { kind: 'acc', acc: 'ringBlood', n: 1 },
+    mats: { bloodShard: 4, goldOre: 6 }, gold: 4500, desc: '품질 1~100% · 반지 슬롯'
+  },
+  {
+    id: 'acc_neckMoon', name: '달빛 목걸이', icon: '📿', out: { kind: 'acc', acc: 'neckMoon', n: 1 },
+    mats: { diamond: 2, manaStone: 1 }, gold: 6000, desc: '품질 1~100% · 목걸이 슬롯'
+  },
+  {
+    id: 'acc_neckEmber', name: '잿불 목걸이', icon: '📿', out: { kind: 'acc', acc: 'neckEmber', n: 1 },
+    mats: { lavaRock: 5, ash: 10 }, gold: 5000, desc: '품질 1~100% · 목걸이 슬롯'
+  },
+  {
+    id: 'acc_earBlossom', name: '낙화 귀걸이', icon: '🌸', out: { kind: 'acc', acc: 'earBlossom', n: 1 },
+    mats: { brokenBlood: 1, katanaLeather: 2 }, gold: 9000, desc: '품질 1~100% · 귀걸이 슬롯'
+  },
+  {
     id: 'protect', name: '강화 하락 방지권', icon: '🧿', out: { kind: 'item', item: 'protect', n: 1 },
     mats: { iron: 5, goldOre: 2, diamond: 1 }, gold: 800,
     desc: '강화 실패 시 하락을 한 번 막아 준다'
   }
 ];
+
+/* ── 장신구 (제없알 악세사리) — 3슬롯 · 품질 · 강화 ────── */
+export const ACC_SLOTS = [
+  { id: 'ring', name: '반지', icon: '💍' },
+  { id: 'neck', name: '목걸이', icon: '📿' },
+  { id: 'ear', name: '귀걸이', icon: '🌸' }
+];
+
+export const ACCESSORIES = [
+  { id: 'ringGoblin', name: '고블린 코어 반지', slot: 'ring', icon: '💍', atk: 24, hp: 40, def: 0, mp: 0, mats: { goblinCore: 1, goblinBlood: 12 }, gold: 3000, desc: '고블린 코어를 물린 투박한 반지' },
+  { id: 'earFrost', name: '서리 귀걸이', slot: 'ear', icon: '❄️', atk: 26, hp: 0, def: 2, mp: 30, mats: { frostCrystal: 4, snowball: 8 }, gold: 2500, desc: '파라밤 빙하의 서리를 담았다' },
+  { id: 'ringBlood', name: '선혈 반지', slot: 'ring', icon: '💍', atk: 44, hp: 60, def: 4, mp: 0, mats: { bloodShard: 4, goldOre: 6 }, gold: 4500, desc: '선혈의 사무라이가 남긴 핏빛 반지' },
+  { id: 'neckMoon', name: '달빛 목걸이', slot: 'neck', icon: '📿', atk: 12, hp: 140, def: 6, mp: 20, mats: { diamond: 2, manaStone: 1 }, gold: 6000, desc: '루나마을의 달빛을 봉인했다' },
+  { id: 'neckEmber', name: '잿불 목걸이', slot: 'neck', icon: '📿', atk: 34, hp: 80, def: 2, mp: 10, mats: { lavaRock: 5, ash: 10 }, gold: 5000, desc: '식지 않는 잿불이 박혀 있다' },
+  { id: 'earBlossom', name: '낙화 귀걸이', slot: 'ear', icon: '🌸', atk: 58, hp: 40, def: 4, mp: 20, mats: { brokenBlood: 1, katanaLeather: 2 }, gold: 9000, desc: '홍월단의 낙화를 엮어 만들었다' }
+];
+export const ACCESSORY_BY_ID = Object.fromEntries(ACCESSORIES.map((a) => [a.id, a]));
+
+/* 품질 1~100% 와 강화 수치가 붙은 실제 능력치 */
+export const accStats = (a, q = 100, enh = 0) => {
+  if (!a) return { atk: 0, hp: 0, def: 0, mp: 0 };
+  const m = qualityMult(q) * (1 + (enh || 0) * 0.04);
+  return {
+    atk: Math.round((a.atk || 0) * m),
+    hp: Math.round((a.hp || 0) * m),
+    def: Math.round((a.def || 0) * m),
+    mp: Math.round((a.mp || 0) * m)
+  };
+};
+export const ACC_ENHANCE_COST = (enh) => 900 * (enh + 1);
 
 /* ── 분해소 ────────────────────────────────────────────── */
 export const salvageWeapon = (w) => {

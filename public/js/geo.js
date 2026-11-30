@@ -151,3 +151,55 @@ export function matSet(defs) {
   }
   return out;
 }
+
+/* 구역 정적 지형을 재질별로 통째로 합친다 — 폰에서 한 화면에 그려지는 드로우콜을 크게 줄인다.
+   dynamic 표시된 것(포탈·불꽃·광맥·움직이는 것)과 인스턴싱/포인트는 건드리지 않는다. */
+export function mergeStaticGroup(group) {
+  group.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const byMat = new Map();
+  const drop = [];
+  const walk = (obj, parentDynamic) => {
+    const dyn = parentDynamic || (obj.userData && obj.userData.dynamic);
+    if (obj.isMesh && !dyn && !obj.isInstancedMesh && !obj.isSkinnedMesh) {
+      const m = obj.material;
+      if (m && !Array.isArray(m) && !m.transparent) {
+        const local = new THREE.Matrix4().multiplyMatrices(inv, obj.matrixWorld);
+        const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+        geo.applyMatrix4(local);
+        let list = byMat.get(m);
+        if (!list) { list = []; byMat.set(m, list); }
+        list.push(geo);
+        drop.push(obj);
+        return;
+      }
+    }
+    for (const c of obj.children.slice()) walk(c, dyn);
+  };
+  walk(group, false);
+  for (const [mat, list] of byMat) {
+    let total = 0;
+    for (const g of list) total += g.attributes.position.count;
+    const pos = new Float32Array(total * 3);
+    const nor = new Float32Array(total * 3);
+    const uv = new Float32Array(total * 2);
+    let o = 0;
+    for (const g of list) {
+      const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
+      pos.set(P.array, o * 3);
+      if (N) nor.set(N.array, o * 3);
+      if (U) uv.set(U.array, o * 2);
+      o += P.count;
+      g.dispose();
+    }
+    const geo2 = new THREE.BufferGeometry();
+    geo2.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo2.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo2.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo2.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geo2, mat);
+    group.add(mesh);
+  }
+  for (const obj of drop) if (obj.parent) obj.parent.remove(obj);
+  return group;
+}

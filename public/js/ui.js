@@ -2,7 +2,8 @@
 import {
   WEAPONS, MATERIALS, SKILLS, ZONES, ZONE_BY_ID, QUESTS, SHOP_ITEMS, ALCHEMY, GATES, FACILITIES,
   MAX_ENHANCE, enhanceCost, enhanceRate, weaponAtk, qualityMult, STATS, DAILY_REWARD,
-  DASH_UPGRADE_COST, RECOMBINE_COST, XP_TABLE
+  DASH_UPGRADE_COST, RECOMBINE_COST, XP_TABLE,
+  ACCESSORIES, ACCESSORY_BY_ID, ACC_SLOTS, accStats, ACC_ENHANCE_COST
 } from './data.js';
 import { audio } from './audio.js';
 import { createFullscreenToggle } from './fullscreen.js';
@@ -161,6 +162,13 @@ export class UI {
       const refresh = () => this.openPanel(this.panel);
       if (act === 'close') this.closeAll();
       else if (act === 'equip') { gg.equipWeapon(id); refresh(); }
+      else if (act === 'accEquip') { const r = gg.equipAccessory(id); if (!r.ok) this.toast(r.msg, 'warn', 1600); refresh(); }
+      else if (act === 'accUnequip') { gg.unequipAccessory(id); refresh(); }
+      else if (act === 'accEnh') {
+        const r = gg.enhanceAccessory(id);
+        this.toast(r.ok ? `장신구 +${r.enh} 강화!` : r.msg, r.ok ? 'good' : 'warn', 1600);
+        refresh();
+      }
       else if (act === 'craft') {
         const r = gg.craft(id);
         if (!r.ok) this.toast(r.msg, 'warn', 2200);
@@ -609,6 +617,39 @@ export class UI {
     }
     html += `</div>`;
 
+    // 장신구 3슬롯 (제없알 악세사리)
+    html += `<div class="sec"><h3>💍 장신구 <i>3슬롯 · 품질 · 골드 강화</i></h3><div class="grid2" style="gap:6px">`;
+    for (const slot of ACC_SLOTS) {
+      const uid = (s.accEquipped || [])[ACC_SLOTS.findIndex((x) => x.id === slot.id)];
+      const inst = uid && s.acc ? s.acc[uid] : null;
+      const def = inst ? ACCESSORY_BY_ID[inst.id] : null;
+      const b = def ? accStats(def, inst.q, inst.enh) : null;
+      html += `<div class="card"><div class="row"><span style="font-size:18px">${slot.icon}</span>
+        <div class="grow"><div class="name">${def ? def.name : slot.name + ' (비어 있음)'}${inst && inst.enh ? ` <span class="tag gold">+${inst.enh}</span>` : ''}</div>
+        <div class="sub">${def ? `품질 ${inst.q}% · 공격 +${b.atk} · 체력 +${b.hp} · 방어 +${b.def} · 마나 +${b.mp}` : '조합소에서 제작해 장착하세요'}</div></div>
+      </div>${inst ? `<div class="row" style="gap:5px;margin-top:6px;justify-content:flex-end">
+        <button class="btn ghost" data-act="accEnh" data-id="${uid}">강화 🪙${ACC_ENHANCE_COST(inst.enh || 0).toLocaleString()}</button>
+        <button class="btn ghost" data-act="accUnequip" data-id="${uid}">해제</button></div>` : ''}</div>`;
+    }
+    html += `</div>`;
+    const accUids = Object.keys(s.acc || {});
+    if (accUids.length) {
+      html += `<div class="sec"><h3>🎒 보유 장신구</h3>`;
+      for (const uid of accUids) {
+        const inst = s.acc[uid];
+        const def = ACCESSORY_BY_ID[inst.id];
+        if (!def) continue;
+        const b = accStats(def, inst.q, inst.enh);
+        const equipped = (s.accEquipped || []).includes(uid);
+        html += `<div class="card"><div class="row"><span style="font-size:18px">${def.icon}</span>
+          <div class="grow"><div class="name">${def.name}${inst.enh ? ` <span class="tag gold">+${inst.enh}</span>` : ''} <span class="tag">품질 ${inst.q}%</span></div>
+          <div class="sub">공격 +${b.atk} · 체력 +${b.hp} · 방어 +${b.def} · 마나 +${b.mp}</div></div>
+          <button class="btn ${equipped ? 'ghost' : ''}" data-act="${equipped ? 'accUnequip' : 'accEquip'}" data-id="${uid}">${equipped ? '해제' : '장착'}</button>
+        </div></div>`;
+      }
+      html += `</div>`;
+    }
+
     html += `<div class="sec"><h3>🧪 회복 · 아이템</h3><div class="grid2">
       <div class="card"><div class="row"><i class="flask hp" style="margin:0"></i><div class="grow"><div class="name">체력 포션</div><div class="sub">체력 45% 회복</div></div><b>${s.potions.hp || 0}</b></div></div>
       <div class="card"><div class="row"><i class="flask mp" style="margin:0"></i><div class="grow"><div class="name">마나 포션</div><div class="sub">마나 50% 회복</div></div><b>${s.potions.mp || 0}</b></div></div>
@@ -856,7 +897,7 @@ export class UI {
 
   renderAlchemy(g) {
     const s = g.state;
-    let html = `<div class="hintline" style="margin-bottom:10px">전리품으로 포션·망각의 스프·부러진 선혈도·태초의 암석을 조합합니다. 🪙 ${fmt(s.gold)}</div>`;
+    let html = `<div class="hintline" style="margin-bottom:10px">전리품으로 포션·망각의 스프·부러진 선혈도·태초의 암석·장신구를 조합합니다. 🪙 ${fmt(s.gold)}</div>`;
     html += `<div class="sec"><h3>🧪 조합 목록</h3>`;
     for (const r of ALCHEMY) {
       const mats = Object.entries(r.mats || {});

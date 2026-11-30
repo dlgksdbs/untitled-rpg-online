@@ -6,7 +6,7 @@
    → 겨울성 1관문 → 2관문 → 3관문 */
 import * as THREE from '../vendor/three.module.min.js';
 import { box, sph, cone, cyl, mat } from './actors.js';
-import { mergeByMaterial } from './geo.js';
+import { mergeByMaterial, mergeStaticGroup } from './geo.js';
 import { ZONE_BY_ID, GATES, FACILITIES } from './data.js';
 import { tmat, tex, flatMat, signMat, signTexture, skyDome, glowSprite, flow, cloudTexture, portalTexture } from './textures.js';
 
@@ -140,8 +140,10 @@ function tree(x, z, s = 1, leaf = 0x5f9a4a, pine = false) {
       [0, 2.45, 0.55, 0.62, shade(tint, 0.86)]
     ];
     for (const [bx, by, bz, br, bc] of blobs) {
-      const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(br * s, 1),
-        tmat('leaf', { rx: 2, ry: 2, color: bc, flat: true }));
+      const cc = new THREE.Color(bc);
+      // 붉은 잎(벚꽃·단풍)은 초록 잎 텍스처를 곱하면 색이 죽으므로 단색 재질로
+      const leafMat = cc.r > cc.g * 1.2 ? colorMat(bc, { flat: true }) : tmat('leaf', { rx: 2, ry: 2, color: bc, flat: true });
+      const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(br * s, 1), leafMat);
       blob.position.set(bx * s, by * s, bz * s);
       blob.scale.y = 0.85;
       blob.rotation.y = R(0, 3);
@@ -511,6 +513,7 @@ function torch(x, z, color = 0xffb27f, s = 1) {
   g.add(base, pole, bowl, flame, light1, light);
   g.position.set(x, 0, z);
   g.userData.flame = flame;
+  flame.userData.dynamic = true;
   FLAMES.push({ mesh: flame, base: flame.scale.y });
   return g;
 }
@@ -591,7 +594,7 @@ function portal(x, z, color, label, rot = 0, kind = 'gate') {
 
   g.position.set(x, 0, z);
   g.rotation.y = rot;
-  g.userData = { portal: { label, color }, marker, ring, ring2, inner, shards, core };
+  g.userData = { portal: { label, color }, marker, ring, ring2, inner, shards, core, dynamic: true };
   return g;
 }
 
@@ -623,6 +626,8 @@ function campfire(x, z) {
   g.add(flame, flame2, gl, light);
   g.position.set(x, 0, z);
   g.userData.flame = flame;
+  flame.userData.dynamic = true;
+  flame2.userData.dynamic = true;
   FLAMES.push({ mesh: flame, base: flame.scale.y });
   FLAMES.push({ mesh: flame2, base: flame2.scale.y });
   return g;
@@ -652,6 +657,8 @@ function cloud(x, y, z, s) {
 }
 
 /* 먼 산맥 — 뾰족한 봉우리 실루엣 + 눈 */
+export function distantMountains(clearRadius, color, s = 1) { return mountains(clearRadius, color, s); }
+
 function mountains(clearRadius, color, s = 1) {
   const g = new THREE.Group();
   const base = new THREE.Color(color);
@@ -1433,7 +1440,8 @@ function castleWall(x, z, a, w, h, d, color = 0xcfe2f0) {
 /* ══════════════════════════════════════════════════════════
    구역 생성
    ══════════════════════════════════════════════════════════ */
-export function buildZone(zoneId) {
+export function buildZone(zoneId, opts = {}) {
+  const worldMode = !!opts.world;
   const group = new THREE.Group();
   const colliders = [];
   const portals = [];
@@ -1448,10 +1456,8 @@ export function buildZone(zoneId) {
     if (obj.userData && obj.userData.collide) colliders.push({ x: obj.position.x, z: obj.position.z, r: obj.userData.collide });
     return obj;
   };
-  const gates = GATES[zoneId] || [];
+  const gates = opts.gates || GATES[zoneId] || [];
   GATE_CLEAR = gates;
-  PORTAL_FX = [];
-  FLAMES = [];
   GRASS = [];
   FLOWERS = [];
   BUSHES = [];
@@ -1470,7 +1476,7 @@ export function buildZone(zoneId) {
   /* ── 루나마을: 중앙 섬 ───────────────────── */
   if (zoneId === 'luna') {
     radius = 42;
-    group.add(water(520, 0x2f8fc0, -0.24, { deep: true, tile: 30 }));
+    group.add(water(worldMode ? 150 : 520, 0x2f8fc0, -0.24, { deep: true, tile: 30 }));
     add(ground(64, 'sand', { y: -0.05, tile: 4.5, color: 0xeadfc2 }));
     add(ground(57, 'grass_lush', { y: 0, tile: 3.0, color: 0xf0ffe0 }));
     const plaza = ground(13, 'cobble', { y: 0.03, tile: 2.6, color: 0xf0e6d4 });
@@ -1540,7 +1546,7 @@ export function buildZone(zoneId) {
       const a = (i / 26) * Math.PI * 2;
       if (Math.abs(((a + Math.PI) % (Math.PI * 2)) - Math.PI) < 0.35) continue;
       const x = Math.cos(a) * 18.5, z = Math.sin(a) * 18.5;
-      if (GATES.luna && GATES.luna.some((g) => Math.hypot(g.x - x, g.z - z) < 10)) continue;
+      if (gates.some((g) => Math.hypot(g.x - x, g.z - z) < 10)) continue;
       const post = tbox(0.14, 0.9, 0.14, 'wood', { rx: 1, ry: 1, color: 0x9a7a52 });
       post.position.set(x, 0.45, z);
       post.rotation.y = -a;
@@ -1591,13 +1597,13 @@ export function buildZone(zoneId) {
     scatter(group, 26, 16, 50, (x, z) => bush(x, z, R(0.8, 1.6), pick([0x6fbf5a, 0x7fce66, 0x5fae4a])));
     for (const [x, z] of [[-6, -5], [6, -5], [-16, 0], [16, 0], [-5, 11], [5, 11], [0, -11]]) add(lantern(x, z));
     scatter(group, 12, 22, 52, (x, z) => rocks(x, z, R(0.8, 1.5), 0xb9b4a8));
-    add(mountains(radius + 26, 0xa6d6a0, 1.1));
+    if (!worldMode) add(mountains(radius + 26, 0xa6d6a0, 1.1));
     ambient = { petal: petals(46, 0xffd0e0, 44, 16), fly: fireflies(50, 0xfff0a8, 40, 7) };
     groundColor = 0xa8dd8f;
   /* ── 고블린 마을 ─────────────────────────── */
   } else if (zoneId === 'goblin') {
     radius = 110;
-    add(ground(320, 'grass_lush', { tile: 4.2, color: 0xe4ffd4 }));
+    add(ground(worldMode ? radius + 16 : 320, 'grass_lush', { tile: 4.2, color: 0xe4ffd4 }));
     // 중앙 광장 겸 보스 자리
     const center = ground(16, 'path', { y: 0.02, tile: 2.6, color: 0xc9b088 });
     group.add(center);
@@ -1633,7 +1639,7 @@ export function buildZone(zoneId) {
     // 목책 울타리 — 고블린 마을 경계
     for (let i = 0; i < 46; i++) {
       const a = (i / 46) * Math.PI * 2;
-      if (GATES.goblin && GATES.goblin.some((g) => Math.abs(Math.atan2(Math.sin(a - Math.atan2(g.z, g.x)), Math.cos(a - Math.atan2(g.z, g.x)))) < 0.12)) continue;
+      if (gates.some((g) => Math.abs(Math.atan2(Math.sin(a - Math.atan2(g.z, g.x)), Math.cos(a - Math.atan2(g.z, g.x)))) < 0.12)) continue;
       const x = Math.cos(a) * 88, z = Math.sin(a) * 88;
       const pole = tcyl(0.22, 0.28, R(3.0, 4.2), 'bark', { rx: 1, ry: 2 }, 6);
       pole.position.set(x, 1.8, z);
@@ -1726,13 +1732,13 @@ export function buildZone(zoneId) {
       mush.position.set(x, 0, z);
       return mush;
     });
-    add(mountains(radius + 26, 0x92cc8b, 1.4));
+    if (!worldMode) add(mountains(radius + 26, 0x92cc8b, 1.4));
     ambient = { petal: petals(70, 0xffe9b8, 110, 20), fly: fireflies(80, 0xfff7c0, 105, 8) };
     groundColor = 0x9ed98a;
   /* ── 푸른 색의 물 ────────────────────────── */
   } else if (zoneId === 'bluewater') {
     radius = 100;
-    group.add(water(520, 0x2f8fbc, -0.18, { deep: true, tile: 34 }));
+    group.add(water(worldMode ? 168 : 520, 0x2f8fbc, -0.18, { deep: true, tile: 34 }));
     // 서쪽·동쪽 기슭
     for (const sx of [-1, 1]) {
       const shore = ground(38, 'sand', { y: 0.02, tile: 4, color: 0xeadcbc });
@@ -1823,13 +1829,13 @@ export function buildZone(zoneId) {
         group.add(fish);
       }
     }
-    add(mountains(radius + 26, 0x9fc8d8, 1.2));
+    if (!worldMode) add(mountains(radius + 26, 0x9fc8d8, 1.2));
     ambient = { petal: petals(60, 0xdff2ff, 95, 16, 0.18), fly: fireflies(60, 0xbff0ff, 90, 8) };
     groundColor = 0x6fb8c8;
   /* ── 지하 동굴 ───────────────────────────── */
   } else if (zoneId === 'cave') {
     radius = 112;
-    add(ground(320, 'stone_dark', { tile: 5.0, color: 0xdfe6f2, bump: 0.07 }));
+    add(ground(worldMode ? radius + 16 : 320, 'stone_dark', { tile: 5.0, color: 0xdfe6f2, bump: 0.07 }));
     // 입구 빛
     const lightShaft = new THREE.Mesh(new THREE.CylinderGeometry(7, 12, 40, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xbfe9ff, transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }));
     lightShaft.position.set(86, 20, 66);
@@ -1937,16 +1943,17 @@ export function buildZone(zoneId) {
       og.add(rock);
       og.position.set(x, 0, z);
       og.userData.ore = { idx: i, x, z };
+      og.userData.dynamic = true;
       group.add(og);
       ores.push({ x, z, mesh: og, idx: i, mined: false, respawnT: 0 });
     });
-    add(mountains(radius + 26, 0x8b98b2, 1.4));
+    if (!worldMode) add(mountains(radius + 26, 0x8b98b2, 1.4));
     ambient = { fly: fireflies(90, 0x9fe8ff, 100, 12), petal: petals(40, 0xbfe9ff, 100, 18) };
     groundColor = 0x8e9cba;
   /* ── 고대 사막 ───────────────────────────── */
   } else if (zoneId === 'desert') {
     radius = 130;
-    add(ground(360, 'sand', { tile: 6.0, color: 0xf6dcaa, bump: 0.05 }));
+    add(ground(worldMode ? radius + 16 : 360, 'sand', { tile: 6.0, color: 0xf6dcaa, bump: 0.05 }));
     // 거대 피라미드
     add(pyramid(20, -88, 50, 42));
     for (const [x, z, s] of [[-70, -50, 1.6], [62, -62, 1.2], [-96, 40, 1.4], [84, 44, 1.1]]) {
@@ -2069,13 +2076,13 @@ export function buildZone(zoneId) {
     const shoreWater = water(14, 0x6fb8c8, 0.02, { tile: 6 });
     shoreWater.position.set(-122, 0.02, 0);
     group.add(shoreWater);
-    add(mountains(radius + 28, 0xe4c99a, 1.4));
+    if (!worldMode) add(mountains(radius + 28, 0xe4c99a, 1.4));
     ambient = { petal: petals(50, 0xfff0b8, 125, 18), fly: fireflies(40, 0xffffc0, 110, 5) };
     groundColor = 0xf3d8a4;
   /* ── 심층 용암 호수 ──────────────────────── */
   } else if (zoneId === 'lava') {
     radius = 112;
-    add(ground(320, 'stone_dark', { tile: 5.0, color: 0xc8a898, bump: 0.07 }));
+    add(ground(worldMode ? radius + 16 : 320, 'stone_dark', { tile: 5.0, color: 0xc8a898, bump: 0.07 }));
     // 큰 용암 호수 (흐르는 용암)
     for (const [x, z, r] of [[-30, -18, 34], [46, 26, 20], [-60, 46, 16], [20, -70, 14]]) {
       const rim = new THREE.Mesh(new THREE.TorusGeometry(r + 0.4, 0.9, 6, 42), tmat('stone_dark', { rx: 3, ry: 3, color: 0x3a3030 }));
@@ -2147,13 +2154,116 @@ export function buildZone(zoneId) {
     const arch = new THREE.Mesh(new THREE.TorusGeometry(8, 2.2, 6, 14, Math.PI), mat(0x3a2a28));
     arch.position.set(0, 0, -96); arch.rotation.y = 0;
     group.add(arch);
-    add(mountains(radius + 26, 0x8a5a4a, 1.4));
+    if (!worldMode) add(mountains(radius + 26, 0x8a5a4a, 1.4));
     ambient = { petal: petals(60, 0xffc2b0, 105, 20), fly: fireflies(80, 0xffd0a0, 100, 9) };
     groundColor = 0xb08a72;
+  /* ── 홍월단 (80~120) ─────────────────────── */
+  } else if (zoneId === 'hongwol') {
+    radius = 110;
+    add(ground(worldMode ? radius + 16 : 340, 'path', { tile: 4.6, color: 0xe8bcc4, bump: 0.03 }));
+    // 붉은 벚꽃길 — 중앙 제단으로 이어지는 참배길
+    const path = ground(16, 'path', { y: 0.02, tile: 2.8, color: 0xb08a86 });
+    group.add(path);
+    for (let i = 0; i < 14; i++) {
+      const z = 78 - i * 10;
+      const tile = tbox(10, 0.05, 1.2, 'stone_warm', { rx: 3, ry: 1, color: 0xc8a8a8 });
+      tile.position.set(0, 0.05, z);
+      group.add(tile);
+    }
+    // 낙화참 성배 제단
+    const shrine = new THREE.Group();
+    const base1 = tbox(12, 0.7, 12, 'stone_warm', { rx: 3, ry: 2, color: 0xb8a4a4 });
+    base1.position.y = 0.35;
+    const base2 = tbox(9, 0.6, 9, 'marble', { rx: 3, ry: 2, color: 0xd8caca });
+    base2.position.y = 0.95;
+    const base3 = tbox(6, 1.2, 6, 'stone_warm', { rx: 2, ry: 2, color: 0xa89090 });
+    base3.position.y = 1.85;
+    shrine.add(base1, base2, base3);
+    const chalice = new THREE.Group();
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.55, 1.5, 12), mat(0xffc2cc, { emissive: 0xff6080, emissiveIntensity: 0.7 }));
+    cup.position.y = 1.0;
+    const stem = cyl(0.16, 0.22, 1.0, 0xffd8e0, 8); stem.position.y = 0.2;
+    const foot = cyl(0.7, 0.8, 0.16, 0xffd8e0, 12); foot.position.y = -0.28;
+    chalice.add(cup, stem, foot);
+    chalice.position.y = 3.1;
+    shrine.add(chalice);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.11, 6, 32), mat(0xffe0e8, { emissive: 0xff7090, emissiveIntensity: 1.2 }));
+    halo.rotation.x = -Math.PI / 2; halo.position.y = 3.0;
+    shrine.add(halo);
+    shrine.userData.collide = 7.5;
+    shrine.position.set(0, 0, -56);
+    add(shrine);
+    // 사당 (일본식 본전)
+    const hall = new THREE.Group();
+    const floor = tbox(20, 0.6, 14, 'wood_dark', { rx: 4, ry: 2, color: 0x6a4a4a });
+    floor.position.y = 0.3;
+    const roofA = tbox(23, 0.8, 17, 'roof', { rx: 4, ry: 2, color: 0x4a2a32 });
+    roofA.position.y = 6.4;
+    const roofB = tbox(16, 0.7, 11, 'roof', { rx: 3, ry: 2, color: 0x3a2028 });
+    roofB.position.y = 7.4;
+    hall.add(floor, roofA, roofB);
+    for (const [px, pz] of [[-8, -5], [8, -5], [-8, 5], [8, 5]]) {
+      const pillar = cyl(0.55, 0.62, 6.2, 0x8a3a44, 8);
+      pillar.position.set(px, 3.1, pz);
+      hall.add(pillar);
+    }
+    hall.position.set(0, 0, -76);
+    hall.rotation.y = 0;
+    add(hall);
+    // 붉은 벚나무 숲
+    scatter(group, 34, 26, 100, (x, z) => tree(x, z, R(2.0, 3.0), pick([0xff9ab0, 0xe87a96, 0xffb8c8]), false), { avoid: (x, z) => Math.hypot(x, z + 60) < 22 || Math.abs(x) < 14 });
+    scatter(group, 30, 16, 96, (x, z) => tree(x, z, R(1.2, 2.0), pick([0xff9ab0, 0xe87a96, 0xffb8c8])));
+    scatter(group, 40, 12, 100, (x, z) => flowerPatch(x, z, pick([0xff9ab0, 0xffd0dc, 0xfff0f4])));
+    scatter(group, 18, 30, 100, (x, z) => rocks(x, z, R(0.8, 1.8), 0x8a6a72));
+    for (const [x, z] of [[-10, 30], [10, 30], [-10, -20], [10, -20], [-10, -44], [10, -44]]) {
+      add(stoneLantern(x, z, 1.05));
+    }
+    add(mountains(radius + 26, 0x6a2a3a, 1.4));
+    ambient = { petal: petals(180, 0xff9ab0, 108, 26, 0.26), fly: fireflies(40, 0xffd0a0, 90, 8) };
+    groundColor = 0x7a4a54;
+  /* ── ??? (2세계로 가는 봉인된 문) ─────────── */
+  } else if (zoneId === 'gateway') {
+    radius = 70;
+    add(ground(worldMode ? radius + 16 : 260, 'stone_dark', { tile: 4.8, color: 0xc8d0e4, bump: 0.06 }));
+    // 봉인문 — 거대한 문틀과 빛나는 봉인
+    const frame = new THREE.Group();
+    const l = tbox(3.2, 26, 4.4, 'stone', { rx: 2, ry: 4, color: 0x5a6480 });
+    l.position.set(-9, 13, 0);
+    const r2 = tbox(3.2, 26, 4.4, 'stone', { rx: 2, ry: 4, color: 0x5a6480 });
+    r2.position.set(9, 13, 0);
+    const top = tbox(24, 3.6, 5.0, 'stone', { rx: 3, ry: 2, color: 0x6a7490 });
+    top.position.set(0, 26.5, 0);
+    frame.add(l, r2, top);
+    const seal = new THREE.Mesh(new THREE.PlaneGeometry(15, 24),
+      tmat('rune', { rx: 4, ry: 4, color: 0xbfe0ff, emissive: 0x7fb8ff, emissiveIntensity: 0.9, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
+    seal.position.set(0, 13, 0);
+    frame.add(seal);
+    frame.userData.collide = 12;
+    frame.position.set(0, 0, -48);
+    add(frame);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const pillar = cyl(1.4, 1.8, R(8, 16), 0x5a6480, 6);
+      pillar.position.set(Math.cos(a) * 34, 6, Math.sin(a) * 34);
+      group.add(pillar);
+      if (i % 2 === 0) {
+        const cry = new THREE.Mesh(new THREE.OctahedronGeometry(1.6, 0), mat(0xd8e8ff, { emissive: 0x8fc0ff, emissiveIntensity: 0.8 }));
+        cry.position.set(Math.cos(a) * 34, 14, Math.sin(a) * 34);
+        group.add(cry);
+      }
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      add(torch(Math.cos(a) * 20, Math.sin(a) * 20, 0x9fd0ff));
+    }
+    scatter(group, 26, 30, 66, (x, z) => rocks(x, z, R(1.0, 2.2), 0x7a8498));
+    add(mountains(radius + 26, 0xc8d8f0, 1.2));
+    ambient = { petal: petals(40, 0xdff0ff, 60, 18, 0.18), fly: fireflies(60, 0xbfe0ff, 58, 9) };
+    groundColor = 0x8a94a8;
   /* ── 나락화 ──────────────────────────────── */
   } else if (zoneId === 'abyss') {
     radius = 100;
-    add(ground(320, 'stone_abyss', { tile: 4.6, color: 0xd8c8e8, bump: 0.07 }));
+    add(ground(worldMode ? radius + 16 : 320, 'stone_abyss', { tile: 4.6, color: 0xd8c8e8, bump: 0.07 }));
     // 하얀 용암 균열
     for (let i = 0; i < 34; i++) {
       const a = R(0, Math.PI * 2), r = R(16, 96);
@@ -2219,13 +2329,13 @@ export function buildZone(zoneId) {
     throne.position.set(0, 0, -46);
     throne.userData.collide = 9;
     add(throne);
-    add(mountains(radius + 26, 0x2a1a2a, 1.4));
+    if (!worldMode) add(mountains(radius + 26, 0x2a1a2a, 1.4));
     ambient = { petal: petals(60, 0xf0ecff, 95, 20, 0.18), fly: fireflies(80, 0xffb0a0, 90, 10) };
     groundColor = 0x4a2a3a;
   /* ── 메이플 월드 ─────────────────────────── */
   } else if (zoneId === 'maple') {
     radius = 120;
-    add(ground(340, 'grass_maple', { tile: 4.2, color: 0xf0f0d0, bump: 0.03 }));
+    add(ground(worldMode ? radius + 16 : 340, 'grass_maple', { tile: 4.2, color: 0xf0f0d0, bump: 0.03 }));
     const path = tbox(16, 0.1, 220, 'path_cobble', { rx: 6, ry: 90, color: 0xd8ccb0 });
     path.position.set(0, 0.04, 0);
     group.add(path);
@@ -2282,13 +2392,13 @@ export function buildZone(zoneId) {
     shrine.position.set(44, 0, -12);
     shrine.userData.collide = 2.8;
     add(shrine);
-    add(mountains(radius + 28, 0xbed3a6, 1.4));
+    if (!worldMode) add(mountains(radius + 28, 0xbed3a6, 1.4));
     ambient = { petal: petals(160, 0xffc2d8, 118, 26, 0.26), fly: fireflies(50, 0xfff0c0, 100, 8) };
     groundColor = 0xc9dcae;
   /* ── 무사관 ──────────────────────────────── */
   } else if (zoneId === 'dojo') {
     radius = 110;
-    add(ground(320, 'stone_warm', { tile: 4.4, color: 0xd8b8b0, bump: 0.05 }));
+    add(ground(worldMode ? radius + 16 : 320, 'stone_warm', { tile: 4.4, color: 0xd8b8b0, bump: 0.05 }));
     const path = tbox(18, 0.1, 220, 'path', { rx: 5, ry: 80, color: 0xd8ccc0 });
     path.position.set(0, 0.07, 0);
     group.add(path);
@@ -2380,13 +2490,13 @@ export function buildZone(zoneId) {
       bamboo.position.set(Math.cos(a) * 94, 0, Math.sin(a) * 94);
       group.add(bamboo);
     }
-    add(mountains(radius + 26, 0x6a4a52, 1.4));
+    if (!worldMode) add(mountains(radius + 26, 0x6a4a52, 1.4));
     ambient = { petal: petals(110, 0xff8a9a, 108, 22), fly: fireflies(60, 0xff9a6a, 100, 9) };
     groundColor = 0x7a5a52;
   /* ── 파라밤 빙하 ─────────────────────────── */
   } else if (zoneId === 'glacier') {
     radius = 120;
-    add(ground(340, 'snow', { tile: 5.0, color: 0xf4fbff, bump: 0.02 }));
+    add(ground(worldMode ? radius + 16 : 340, 'snow', { tile: 5.0, color: 0xf4fbff, bump: 0.02 }));
     const ice = new THREE.Mesh(new THREE.CircleGeometry(26, 40),
       tmat('ice', { rx: 5, ry: 5, type: 'phong', transparent: true, opacity: 0.92, color: 0xdff4ff, shininess: 110, specular: 0xffffff, bump: 0.03 }));
     ice.rotation.x = -Math.PI / 2; ice.position.set(-52, 0.03, 34);
@@ -2453,13 +2563,13 @@ export function buildZone(zoneId) {
     tent.userData.collide = 2.2;
     add(tent);
     add(campfire(-10, 14));
-    add(mountains(radius + 28, 0xdfeaf5, 1.4));
+    if (!worldMode) add(mountains(radius + 28, 0xdfeaf5, 1.4));
     ambient = { petal: petals(180, 0xffffff, 118, 26, 0.24), fly: fireflies(50, 0xbfe9ff, 100, 9) };
     groundColor = 0xeef6ff;
   /* ── 빙하의 일각지대 ─────────────────────── */
   } else if (zoneId === 'edge') {
     radius = 120;
-    add(ground(340, 'snow', { tile: 5.2, color: 0xeef8ff, bump: 0.02 }));
+    add(ground(worldMode ? radius + 16 : 340, 'snow', { tile: 5.2, color: 0xeef8ff, bump: 0.02 }));
     scatter(group, 42, 16, 114, (x, z) => {
       const g = new THREE.Group();
       for (let i = 0; i < 3; i++) {
@@ -2489,7 +2599,7 @@ export function buildZone(zoneId) {
       group.add(spire);
     }
     add(campfire(12, 20));
-    add(mountains(radius + 28, 0xe8f2fa, 1.4));
+    if (!worldMode) add(mountains(radius + 28, 0xe8f2fa, 1.4));
     ambient = { petal: petals(200, 0xffffff, 118, 28, 0.24), fly: fireflies(40, 0xbfe9ff, 100, 8) };
     groundColor = 0xf2f8ff;
   /* ── 겨울성 1·2·3관문 ────────────────────── */
@@ -2497,12 +2607,15 @@ export function buildZone(zoneId) {
     const is3 = zoneId === 'winter3';
     const is2 = zoneId === 'winter2';
     radius = 105;
-    add(ground(340, 'snow', { tile: 5.4, color: is3 ? 0xf4fbff : 0xeaf6ff, bump: 0.02 }));
+    add(ground(worldMode ? radius + 16 : 340, 'snow', { tile: 5.4, color: is3 ? 0xf4fbff : 0xeaf6ff, bump: 0.02 }));
     const courtyard = ground(72, 'ice', { y: 0.02, tile: 6, color: 0xe4f4ff });
     group.add(courtyard);
     const wallR = 92;
+    const gateAngs = gates.map((g) => Math.atan2(g.z, g.x));
+    const nearGateI = (a) => gateAngs.some((ga) => Math.abs(Math.atan2(Math.sin(a - ga), Math.cos(a - ga))) < 0.2);
     for (let i = 0; i < 32; i++) {
       const a = (i / 32) * Math.PI * 2;
+      if (worldMode && nearGateI(a)) continue;
       const x = Math.cos(a) * wallR, z = Math.sin(a) * wallR;
       group.add(castleWall(x, z, a, 19, 22, 5, 0xbcd8ee));
       const trim = castleWall(x, z, a, 19.4, 1.4, 5.4, 0xa9c8dd);
@@ -2613,7 +2726,7 @@ export function buildZone(zoneId) {
       }
     }
     add(campfire(-14, 20));
-    add(mountains(radius + 26, 0xe4eef8, 1.3));
+    if (!worldMode) add(mountains(radius + 26, 0xe4eef8, 1.3));
     ambient = { petal: petals(160, 0xffffff, 105, 24, 0.22), fly: fireflies(is3 ? 80 : 50, is3 ? 0xfff0a0 : 0xbfe9ff, 100, 10) };
     groundColor = 0xf2f8ff;
   }
@@ -2630,14 +2743,18 @@ export function buildZone(zoneId) {
     }
   }
 
-  /* 먼 지평선 */
+  /* 먼 지평선 — 길(문) 위로는 세우지 않는다 */
   if (zoneId !== 'cave' && zoneId !== 'abyss' && zoneId !== 'bluewater' && !zoneId.startsWith('winter')) {
     const base = new THREE.Color(groundColor);
     const farCol = base.clone().multiplyScalar(0.82);
+    const gateAngs = gates.map((g) => Math.atan2(g.z, g.x));
     for (let i = 0; i < 100; i++) {
       const a = R(0, Math.PI * 2), r = R(radius + 18, radius + 120);
+      const near = gateAngs.some((ga) => Math.abs(Math.atan2(Math.sin(a - ga), Math.cos(a - ga))) < (worldMode ? 0.42 : 0.12));
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (near || gates.some((g) => Math.hypot(g.x - x, g.z - z) < 26)) continue;
       const b = sph(R(4, 10), farCol.getHex(), {}, 5);
-      b.position.set(Math.cos(a) * r, R(0.3, 1.8), Math.sin(a) * r);
+      b.position.set(x, R(0.3, 1.8), z);
       b.scale.y = R(0.55, 0.95);
       group.add(b);
     }
@@ -2746,16 +2863,20 @@ export function buildZone(zoneId) {
   /* 하늘 · 햇빛 · 공기 */
   const pal = zone.palette || { sky: 0xbfe5ff, fog: 0xdcf1ff };
   const dark = ['cave', 'lava', 'abyss'].includes(zoneId);
-  group.add(skyDome(pal.sky, pal.fog, { radius: 248, band: dark ? 0.2 : 0.42, haze: dark ? 0.2 : 1 }));
-  if (!dark) {
-    const sunGlow = glowSprite(0xfff4d8, 90, 0.28);
-    sunGlow.position.set(120, 130, -150);
-    group.add(sunGlow);
+  if (!worldMode) {
+    group.add(skyDome(pal.sky, pal.fog, { radius: 248, band: dark ? 0.2 : 0.42, haze: dark ? 0.2 : 1 }));
+    if (!dark) {
+      const sunGlow = glowSprite(0xfff4d8, 90, 0.28);
+      sunGlow.position.set(120, 130, -150);
+      group.add(sunGlow);
+    }
   }
   // 문(포탈) 링 · 파편 등록
   for (const obj of group.children) {
     if (obj.userData && obj.userData.portal) PORTAL_FX.push(obj);
   }
+
+  if (worldMode) mergeStaticGroup(group);
 
   group.userData.colliders = colliders;
   group.userData.spawnRadius = radius - 8;
@@ -3060,6 +3181,29 @@ function perimeter(zoneId, radius, portals, group) {
       const trim = castleWall(x, z, a, 19.4, 1.4, 5.4, 0xa9c8dd);
       trim.position.y = 21;
       group.add(trim);
+    }
+  } else if (zoneId === 'hongwol') {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      if (nearGate(a)) continue;
+      const x = Math.cos(a) * (wallR + R(-2, 6)), z = Math.sin(a) * (wallR + R(-2, 6));
+      group.add(tree(x, z, R(3.0, 4.6), pick([0xff9ab0, 0xe87a96]), false));
+      if (i % 3 === 0) {
+        const cliff = new THREE.Mesh(new THREE.DodecahedronGeometry(R(4, 7), 0), mat(0x8a5a60));
+        cliff.position.set(x, R(0.5, 2), z);
+        cliff.scale.y = 0.8;
+        group.add(cliff);
+      }
+    }
+  } else if (zoneId === 'gateway') {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      if (nearGate(a)) continue;
+      const x = Math.cos(a) * wallR, z = Math.sin(a) * wallR;
+      const h = R(16, 34);
+      const col = cyl(R(4, 7), R(5, 8), h, pick([0x5a6480, 0x4a5470, 0x6a7490]), 6);
+      col.position.set(x, h / 2 - 2, z);
+      group.add(col);
     }
   }
 }

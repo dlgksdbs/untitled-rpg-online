@@ -5,10 +5,12 @@ import * as THREE from '../vendor/three.module.min.js';
 import {
   WEAPONS, WEAPON_BY_ID, MATERIALS, SKILLS, ZONES, ZONE_BY_ID, QUESTS, GATES, FACILITIES,
   SHOP_ITEMS, ALCHEMY, XP_TABLE, MAX_ENHANCE, enhanceCost, enhanceRate, weaponAtk, qualityMult,
-  STATS, DAILY_REWARD, DASH_UPGRADE_COST, DASH_UPGRADE, salvageWeapon, RECOMBINE_COST, STARTER_SKILLS
+  STATS, DAILY_REWARD, DASH_UPGRADE_COST, DASH_UPGRADE, salvageWeapon, RECOMBINE_COST, STARTER_SKILLS,
+  ACCESSORIES, ACCESSORY_BY_ID, ACC_SLOTS, accStats, ACC_ENHANCE_COST
 } from './data.js';
 import { makeHero, setHeroWeapon, makeMonster, makeNpc, makeAdventurer, sph } from './actors.js';
-import { buildZone, makeClouds, updateClouds, updateAmbient, updateWorldFX } from './world.js';
+import { makeClouds, updateClouds, updateAmbient, updateWorldFX } from './world.js';
+import { buildWorld, gatesFor, inGateCorridor } from './worldmap.js';
 import { updateTextures, setAnisotropy } from './textures.js';
 import { FX } from './fx.js';
 import { Nameplates } from './plates.js';
@@ -100,6 +102,9 @@ export class Game {
       materials: {},
       potions: { hp: 3, mp: 2 },
       items: { soup: 0, protect: 1 },
+      acc: {},                 // uid → { id, q, enh }
+      accEquipped: [null, null, null],
+      accSeq: 1,
       skillsOwned: STARTER_SKILLS.slice(),
       skillsEquipped: ['strike', 'regen', null, null],
       questIndex: 0,
@@ -122,13 +127,24 @@ export class Game {
   get weaponDef() { return WEAPON_BY_ID[this.state.weapon] || WEAPONS[0]; }
   get quality() { const q = this.state.qual && this.state.qual[this.state.weapon]; return q || 100; }
   get enh() { return (this.state.enh && this.state.enh[this.state.weapon]) || 0; }
+  /* 장신구 3슬롯 합산 */
+  get accBonus() {
+    const out = { atk: 0, hp: 0, def: 0, mp: 0 };
+    for (const uid of this.state.accEquipped || []) {
+      const inst = uid && this.state.acc && this.state.acc[uid];
+      if (!inst) continue;
+      const b = accStats(ACCESSORY_BY_ID[inst.id], inst.q, inst.enh);
+      out.atk += b.atk; out.hp += b.hp; out.def += b.def; out.mp += b.mp;
+    }
+    return out;
+  }
   get atk() {
     const s = this.state;
-    return Math.round(weaponAtk(this.weaponDef, this.enh, this.quality) + s.level * 1.2 + s.stats.atk * 3);
+    return Math.round(weaponAtk(this.weaponDef, this.enh, this.quality) + s.level * 1.2 + s.stats.atk * 3 + this.accBonus.atk);
   }
-  get maxHp() { const s = this.state; return Math.round(120 + s.level * 16 + s.stats.hp * 18); }
-  get maxMp() { const s = this.state; return Math.round(100 + (s.level - 1) * 5 + s.stats.mp * 8); }
-  get def() { const s = this.state; return 5 + s.level * 1.5 + s.stats.def * 2; }
+  get maxHp() { const s = this.state; return Math.round(120 + s.level * 16 + s.stats.hp * 18 + this.accBonus.hp); }
+  get maxMp() { const s = this.state; return Math.round(100 + (s.level - 1) * 5 + s.stats.mp * 8 + this.accBonus.mp); }
+  get def() { const s = this.state; return 5 + s.level * 1.5 + s.stats.def * 2 + this.accBonus.def; }
   get speed() { return 10.5 * (this.buffs.speedT > 0 ? 1.55 : 1) * (this.debuffs.slowT > 0 ? 0.58 : 1); }
   get crit() { return 0.05; }
   get zoneDef() { return ZONE_BY_ID[this.state.zone] || ZONES[0]; }
@@ -169,6 +185,8 @@ export class Game {
 
     await this.loadSave();
     this.applyMute();
+    this.world = buildWorld(this.state.zone);
+    this.scene.add(this.world.root);
     this.enterZone(this.state.zone, true);
     this.buildFacilityLabels();
 
@@ -486,6 +504,10 @@ export class Game {
       s.stats = { hp: s.stats.vit || 0, atk: s.stats.str || 0, def: 0, mp: s.stats.int || 0 };
     }
     if (!s.items) s.items = { soup: 0, protect: 1 };
+    if (!s.acc || typeof s.acc !== 'object') s.acc = {};
+    if (!Array.isArray(s.accEquipped) || s.accEquipped.length !== 3) s.accEquipped = [null, null, null];
+    s.accEquipped = s.accEquipped.map((u) => (u && s.acc[u] ? u : null));
+    if (!s.accSeq) s.accSeq = Object.keys(s.acc).length + 1;
     if (!ZONE_BY_ID[s.zone]) s.zone = 'luna';
     if (s.zone === 'village') s.zone = 'luna';
     s.skillsOwned = (s.skillsOwned || []).filter((id) => SKILLS[id]);
@@ -660,7 +682,7 @@ export class Game {
     if (rr > lim) { sx *= lim / rr; sz *= lim / rr; }
     mesh.position.set(sx, 0, sz);
     mesh.rotation.y = rand(0, Math.PI * 2);
-    this.zoneGroup.add(mesh);
+    this.scene.add(mesh);
 
     const a = {
       id: rec.id, name: rec.name, goal: rec.goal, goalName: rec.goalName, level: rec.level,
@@ -859,118 +881,194 @@ export class Game {
     }
   }
 
-  /* ── 사냥터 이동 ─────────────────────────── */
+  /* ── 사냥터 이동 (한 장의 땅 · 페이드 없음) ───────────
+     active zone 을 좌표 원점으로 삼는다: 월드 좌표 = 구역 로컬 + 구역 원점.
+     구역이 바뀌면 worldRoot 를 -원점 만큼 밀고 히어로를 같은 만큼 밀어
+     화면이 그대로 이어진 채 좌표계만 갈아 끼운다. */
   enterZone(zoneId, instant = false, from = null) {
-    const z = ZONE_BY_ID[zoneId] || ZONES[0];
-    if (this.zoneChanging) return;
-    const doIt = () => {
-      this.state.zone = zoneId;
-      this.zoneChanging = false;
-      if (this.zoneGroup) {
-        this.scene.remove(this.zoneGroup);
-        this.zoneGroup.traverse((o) => {
-          if (o.geometry) o.geometry.dispose();
-          if (o.material) {
-            const ms = Array.isArray(o.material) ? o.material : [o.material];
-            // 캐시해 재사용하는 재질(다른 구역과 공유)은 지우지 않는다
-            ms.forEach((m) => { if (!(m.userData && m.userData.shared)) m.dispose(); });
-          }
-        });
-      }
-      this.monsters.forEach((m) => {
-        this.zoneGroup && this.zoneGroup.remove(m.mesh);
-        this.scene.remove(m.mesh);
-        m.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-      });
-      this.monsters = [];
-      this.aiRoster = this.aiRoster || [];
-      this.clearAiPlayers(true);
-      this.plates.clear();
-      if (this.boss) { this.scene.remove(this.boss.mesh); this.boss = null; }
-      this.telegraphs.forEach((t) => { this.scene.remove(t.mesh); if (t.mesh.geometry) t.mesh.geometry.dispose(); });
-      this.telegraphs = [];
-      this.fields.forEach((f) => { this.scene.remove(f.mesh); if (f.mesh.geometry) f.mesh.geometry.dispose(); });
-      this.fields = [];
-      this.projectiles.forEach((p) => { this.scene.remove(p.mesh); });
-      this.projectiles = [];
-      this.pillars.forEach((p) => { this.scene.remove(p.mesh); });
-      this.pillars = [];
-      this.ui.hideBossBar();
+    const id = ZONE_BY_ID[zoneId] ? zoneId : 'luna';
+    const z = ZONE_BY_ID[id];
+    const w = this.world;
+    if (!w) return;
+    const entry = w.zones[id];
+    if (!entry) return;
+    w.buildOne(id);
+    // 이웃 구역 지형을 미리 세워 둔다 (걸어서 넘어갈 때 끊김 없이)
+    for (const g of gatesFor(id)) w.buildOne(g.to);
 
-      const built = buildZone(zoneId);
-      this.zoneGroup = built.group;
-      this.scene.add(this.zoneGroup);
-      this.ambient = built.ambient;
-      this.zoneColliders = built.colliders;
-      this.zoneRadius = built.radius || 68;
-      this.zonePortals = built.portals;
-      this.oreNodes = built.ores || [];
+    const prev = this.state.zone;
+    const prevEntry = w.zones[prev];
+    const dx = prevEntry ? entry.x - prevEntry.x : 0;
+    const dz = prevEntry ? entry.z - prevEntry.z : 0;
 
-      this.scene.background.setHex(z.palette.sky);
-      this.scene.fog.color.setHex(z.palette.fog);
-      this.hemi.color.setHex(z.palette.sky);
-      this.hemi.groundColor.setHex(z.palette.ground);
-      const lightCfg = {
-        luna: [1.0, 1.9, 0xfff1d6], goblin: [0.95, 1.7, 0xfff1d6],
-        cave: [1.0, 0.7, 0xa8c8e8], desert: [1.05, 2.0, 0xffe2b0],
-        lava: [0.9, 1.3, 0xffb48a], maple: [0.95, 1.7, 0xffe6e8],
-        dojo: [1.02, 1.65, 0xffc8c8], glacier: [1.05, 1.6, 0xe8f4ff],
-        edge: [1.05, 1.7, 0xe8f4ff], winter1: [1.05, 1.7, 0xe8f4ff],
-        winter2: [1.05, 1.8, 0xfff4d8], winter3: [1.0, 1.9, 0xfff6d0],
-        abyss: [0.8, 1.0, 0xff9a7a]
-      }[zoneId] || [1.0, 1.7, 0xffffff];
-      this.hemi.intensity = lightCfg[0];
-      this.sun.intensity = lightCfg[1];
-      this.sun.color.setHex(lightCfg[2]);
-      this.ambientLight.intensity = ['cave', 'abyss'].includes(zoneId) ? 1.25 : 0.3;
-      this.ambientLight.color.setHex(['cave', 'abyss'].includes(zoneId) ? 0x8fa8c8 : 0x2a3446);
-      this.camera.far = ['cave', 'abyss'].includes(zoneId) ? 260 : 340;
-      this.camera.updateProjectionMatrix();
+    this.state.zone = id;
+    this.zoneChanging = false;
+    this.zoneGroup = entry.group;
+    this.zoneEntry = entry;
+    this.ambient = entry.local && entry.local.ambient;
+    this.zoneColliders = entry.local.colliders;
+    this.zoneRadius = entry.radius || entry.r;
+    this.zonePortals = entry.local.portals;
+    this.oreNodes = entry.local.ores || [];
 
-      this.spawnNpcs(zoneId);
-      this.spawnMonsters(z);
-      this.spawnBoss(z);
+    // 월드를 현재 구역 기준으로 재배치
+    w.root.position.set(-entry.x, 0, -entry.z);
 
+    // 동적 개체 정리
+    this.monsters.forEach((m) => {
+      this.scene.remove(m.mesh);
+      m.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    });
+    this.monsters = [];
+    (this.npcs || []).forEach((n) => { this.scene.remove(n.mesh); });
+    this.npcs = [];
+    this.aiRoster = this.aiRoster || [];
+    this.clearAiPlayers(true);
+    this.plates.clear();
+    if (this.boss) { this.scene.remove(this.boss.mesh); this.boss = null; }
+    this.telegraphs.forEach((t) => { this.scene.remove(t.mesh); if (t.mesh.geometry) t.mesh.geometry.dispose(); });
+    this.telegraphs = [];
+    this.fields.forEach((f) => { this.scene.remove(f.mesh); if (f.mesh.geometry) f.mesh.geometry.dispose(); });
+    this.fields = [];
+    this.projectiles.forEach((p) => { this.scene.remove(p.mesh); });
+    this.projectiles = [];
+    this.pillars.forEach((p) => { this.scene.remove(p.mesh); });
+    this.pillars = [];
+    this.ui.hideBossBar();
+
+    // 하늘 · 빛 · 안개
+    this.setZoneLook(z, instant);
+
+    this.spawnNpcs(id);
+    this.spawnMonsters(z);
+    this.spawnBoss(z);
+
+    if (from && prevEntry && prev !== id) {
+      // 문으로 걸어 넘어온 경우 — 월드 위 위치는 그대로, 좌표계만 갈아 끼운다
+      this.hero.position.x -= dx;
+      this.hero.position.z -= dz;
+    } else {
       const sp = z.spawn || [0, 26];
-      let sx = sp[0], sz = sp[1];
-      let camYaw = 0;
-      if (from) {
-        const gate = (built.portals || []).find((pt) => pt.to === from);
-        if (gate) {
-          const len = Math.hypot(gate.x, gate.z) || 1;
-          const inx = -gate.x / len, inz = -gate.z / len;
-          sx = gate.x + inx * 38;
-          sz = gate.z + inz * 38;
-          camYaw = Math.atan2(-inx, -inz);
-          if (z.entryLook) {
-            const lx = z.entryLook[0] - sx, lz = z.entryLook[1] - sz;
-            camYaw = Math.atan2(-lx, -lz);
-          }
-        }
-      }
-      this.hero.position.set(sx, 0, sz);
-      this.heroYaw = camYaw + Math.PI;
-      this.hero.rotation.set(0, this.heroYaw, 0);
-      this.heroDown = 0;
-      this.cameraYaw = camYaw;
-      this.cameraPitch = 0.16;
-      this.snapCamera();
-      this.portalLock = 1.8;
-      this.syncAiPlayers();
-      this.state.hp = clamp(this.state.hp, 1, this.maxHp);
-      this.debuffs = { slowT: 0, curseT: 0, curseDps: 0, curseTick: 0 };
-      audio.setZone(zoneId);
-      this.sendPresence();
-      this.ui.setZone(z);
-      this.ui.updateHUD();
-      this.ui.updateSkillBar();
-      this.ui.closeAll();
-      this.save();
+      this.hero.position.set(sp[0], 0, sp[1]);
+      this.cameraYaw = 0;
+    }
+    this.heroYaw = this.cameraYaw + Math.PI;
+    this.hero.rotation.set(0, this.heroYaw, 0);
+    this.heroDown = 0;
+    this.cameraPitch = 0.16;
+    this.snapCamera();
+    this.portalLock = 0.6;
+    this.syncAiPlayers();
+    this.state.hp = clamp(this.state.hp, 1, this.maxHp);
+    this.debuffs = { slowT: 0, curseT: 0, curseDps: 0, curseTick: 0 };
+    audio.setZone(id);
+    this.sendPresence();
+    this.ui.setZone(z);
+    this.ui.updateHUD();
+    this.ui.updateSkillBar();
+    this.ui.closeAll();
+    this.save();
+    this.updateZoneVisibility();
+  }
+
+  setZoneLook(z, instant = false) {
+    const lightCfg = {
+      luna: [1.0, 1.9, 0xfff1d6], goblin: [0.95, 1.7, 0xfff1d6],
+      bluewater: [1.0, 1.8, 0xffe8c8], cave: [1.0, 0.7, 0xa8c8e8], desert: [1.05, 2.0, 0xffe2b0],
+      lava: [0.9, 1.3, 0xffb48a], maple: [0.95, 1.7, 0xffe6e8],
+      dojo: [1.02, 1.65, 0xffc8c8], hongwol: [0.9, 1.5, 0xffb0c0], glacier: [1.05, 1.6, 0xe8f4ff],
+      edge: [1.05, 1.7, 0xe8f4ff], winter1: [1.05, 1.7, 0xe8f4ff],
+      winter2: [1.05, 1.8, 0xfff4d8], winter3: [1.0, 1.9, 0xfff6d0], gateway: [1.0, 1.4, 0xbcd8ff],
+      abyss: [0.8, 1.0, 0xff9a7a]
+    }[z.id] || [1.0, 1.7, 0xffffff];
+    this.sun.intensity = lightCfg[1];
+    this.sun.color.setHex(lightCfg[2]);
+    this.hemi.intensity = lightCfg[0];
+    const dark = ['cave', 'abyss'].includes(z.id);
+    this.ambientLight.intensity = dark ? 1.25 : 0.3;
+    this.ambientLight.color.setHex(dark ? 0x8fa8c8 : 0x2a3446);
+    this.camera.far = dark ? 300 : 420;
+    this.camera.updateProjectionMatrix();
+
+    const target = {
+      sky: z.palette.sky, fog: z.palette.fog, ground: z.palette.ground
     };
-    if (instant) { this.zoneChanging = false; return doIt(); }
-    this.zoneChanging = true;
-    this.ui.fade(true);
-    setTimeout(() => { doIt(); this.ui.fade(false); }, 330);
+    if (instant || !this.skyLerp) {
+      this.scene.background.setHex(target.sky);
+      this.scene.fog.color.setHex(target.fog);
+      this.hemi.color.setHex(target.sky);
+      this.hemi.groundColor.setHex(target.ground);
+      this.skyLerp = null;
+    } else {
+      this.skyLerp = {
+        t: 0, dur: 1.6,
+        from: {
+          sky: this.scene.background.getHex(), fog: this.scene.fog.color.getHex(),
+          ground: this.hemi.groundColor.getHex()
+        },
+        to: target
+      };
+    }
+  }
+
+  updateSkyLerp(dt) {
+    const l = this.skyLerp;
+    if (!l) return;
+    l.t += dt;
+    const k = Math.min(1, l.t / l.dur);
+    const a = new THREE.Color(l.from.sky), b = new THREE.Color(l.to.sky);
+    const a2 = new THREE.Color(l.from.fog), b2 = new THREE.Color(l.to.fog);
+    const a3 = new THREE.Color(l.from.ground), b3 = new THREE.Color(l.to.ground);
+    this.scene.background.copy(a.lerp(b, k));
+    this.scene.fog.color.copy(a2.lerp(b2, k));
+    this.hemi.color.copy(a.lerp(b, k));
+    this.hemi.groundColor.copy(a3.lerp(b3, k));
+    if (k >= 1) this.skyLerp = null;
+  }
+
+  /* 가까운 구역만 보이게 — 폰에서 16개 구역을 한꺼번에 그리지 않는다 */
+  updateZoneVisibility() {
+    const w = this.world;
+    if (!w) return;
+    const hx = this.hero.position.x + this.zoneEntry.x;
+    const hz = this.hero.position.z + this.zoneEntry.z;
+    for (const id in w.zones) {
+      const e = w.zones[id];
+      if (!e.built) continue;
+      const d = Math.hypot(e.x - hx, e.z - hz);
+      const vis = d < e.r + 70;
+      if (e.group.visible !== vis) e.group.visible = vis;
+    }
+  }
+
+  updateZoneVisibilityTick(dt) {
+    this._visAcc = (this._visAcc || 0) + dt;
+    if (this._visAcc < 0.8) return;
+    this._visAcc = 0;
+    this.updateZoneVisibility();
+  }
+
+  /* 구역 경계를 실제로 걸어서 넘었는지 */
+  checkZoneCross() {
+    const w = this.world;
+    if (!w || this.zoneChanging) return;
+    const cur = this.zoneEntry;
+    if (!cur) return;
+    const p = this.hero.position;
+    // 현재 구역 안이면 넘어갈 필요 없음
+    const r = this.zoneRadius || cur.r;
+    if (Math.hypot(p.x, p.z) < r * 0.99) return;
+    let best = null, bd = 1e9;
+    for (const g of gatesFor(cur.id)) {
+      const e = w.zones[g.to];
+      if (!e) continue;
+      const cx = e.x - cur.x, cz = e.z - cur.z;
+      const d = Math.hypot(p.x - cx, p.z - cz);
+      if (d < (e.r * 0.86) && d < bd) { bd = d; best = { id: g.to, d }; }
+    }
+    if (best) {
+      this.enterZone(best.id, false, cur.id);
+    }
   }
 
   /* ── 마을 시설 NPC ───────────────────────── */
@@ -982,7 +1080,7 @@ export class Game {
       mesh.position.set(f.x, 0, f.z);
       const len = Math.hypot(f.x, f.z) || 1;
       mesh.rotation.y = Math.atan2(-f.x / len, -f.z / len);
-      this.zoneGroup.add(mesh);
+      this.scene.add(mesh);
       const mark = new THREE.Group();
       const ball = sph(0.16, 0xffe4a0, { emissive: 0xffd060, emissiveIntensity: 1 }, 8);
       mark.add(ball);
@@ -1047,7 +1145,7 @@ export class Game {
     };
     const mesh = makeMonster(kind, style);
     mesh.position.set(atX, def.fly ? 2.2 : 0, atZ);
-    this.zoneGroup.add(mesh);
+    this.scene.add(mesh);
     const m = {
       def, mesh, kind,
       hp: def.hp, maxHp: def.hp,
@@ -1070,7 +1168,7 @@ export class Game {
     const at = b.bossAt || z.bossAt || [0, -24];
     const pos = new THREE.Vector3(at[0], 0, at[1]);
     mesh.position.copy(pos);
-    this.zoneGroup.add(mesh);
+    this.scene.add(mesh);
     this.boss = {
       def: b, mesh, hp: b.hp, maxHp: b.hp, state: 'idle', patternT: 3, attackCd: 2,
       anchor: pos.clone(), dead: false, deadT: 0, respawnT: 0, hitT: 0, phase: 1, yaw: 0, slowT: 0,
@@ -1096,7 +1194,7 @@ export class Game {
     b.mesh.position.copy(b.anchor);
     b.mesh.rotation.set(0, 0, 0);
     b.mesh.scale.setScalar((b.def.scale || 1.5) * 0.86);
-    if (!b.mesh.parent) this.zoneGroup.add(b.mesh);
+    if (!b.mesh.parent) this.scene.add(b.mesh);
     this.ui.hideBossBar();
   }
 
@@ -1124,6 +1222,9 @@ export class Game {
     }
     this.plates.update(this.monsters, this.boss, this.hero, this.state.name, this.state.level, this.aiAgents);
     this.updateAmbientWorld(dt);
+    this.updateSkyLerp(dtRaw);
+    this.checkZoneCross();
+    this.updateZoneVisibilityTick(dtRaw);
     this.updateFacilityLabels();
     this.fx.update(dtRaw);
     this.updateCooldowns(dtRaw);
@@ -1235,7 +1336,11 @@ export class Game {
 
     const rr = Math.hypot(p.x, p.z);
     const limit = this.zoneRadius || 26;
-    if (rr > limit) { p.x *= limit / rr; p.z *= limit / rr; }
+    if (rr > limit) {
+      // 구역 경계를 넘어가는 길(다리·성문·동굴) 위에서는 그대로 걸어 나간다
+      const corridor = this.world ? inGateCorridor(this.state.zone, p.x, p.z) : null;
+      if (!corridor) { p.x *= limit / rr; p.z *= limit / rr; }
+    }
     for (const c of this.zoneColliders || []) {
       const dx = p.x - c.x, dz = p.z - c.z;
       const d = Math.hypot(dx, dz);
@@ -2868,12 +2973,62 @@ export class Game {
     if (out.kind === 'potion') s.potions[out.potion] = (s.potions[out.potion] || 0) + out.n;
     else if (out.kind === 'item') s.items[out.item] = (s.items[out.item] || 0) + out.n;
     else if (out.kind === 'material') s.materials[out.mat] = (s.materials[out.mat] || 0) + out.n;
+    else if (out.kind === 'acc') {
+      const q = 1 + Math.floor(Math.random() * 100);
+      const uid = 'a' + (s.accSeq = (s.accSeq || 1) + 1);
+      s.acc[uid] = { id: out.acc, q, enh: 0 };
+      this.ui.toast(`${r.icon} ${r.name} 제작! 품질 ${q}%`, q >= 80 ? 'good' : 'warn', 2400);
+      audio.sfx('craft');
+      this.ui.updateHUD();
+      this.ui.openPanel('alchemy');
+      this.save();
+      return { ok: true, quality: q };
+    }
     audio.sfx('craft');
     this.ui.toast(`${r.icon} ${r.name} ×${out.n} 조합 완료!`, 'good', 2000);
     this.ui.updateHUD();
     this.ui.openPanel('alchemy');
     this.save();
     return { ok: true };
+  }
+
+  /* ── 장신구 ───────────────────────────── */
+  equipAccessory(uid) {
+    const s = this.state;
+    const inst = s.acc && s.acc[uid];
+    if (!inst) return { ok: false, msg: '없는 장신구' };
+    const def = ACCESSORY_BY_ID[inst.id];
+    if (!def) return { ok: false, msg: '없는 장신구' };
+    const slotIdx = ACC_SLOTS.findIndex((x) => x.id === def.slot);
+    if (slotIdx < 0) return { ok: false, msg: '슬롯 없음' };
+    // 같은 장신구가 다른 슬롯에 있으면 빼 준다
+    for (let i = 0; i < s.accEquipped.length; i++) if (s.accEquipped[i] === uid) s.accEquipped[i] = null;
+    s.accEquipped[slotIdx] = uid;
+    this.ui.updateHUD();
+    this.save();
+    return { ok: true };
+  }
+
+  unequipAccessory(uid) {
+    const s = this.state;
+    for (let i = 0; i < s.accEquipped.length; i++) if (s.accEquipped[i] === uid) s.accEquipped[i] = null;
+    this.ui.updateHUD();
+    this.save();
+    return { ok: true };
+  }
+
+  enhanceAccessory(uid) {
+    const s = this.state;
+    const inst = s.acc && s.acc[uid];
+    if (!inst) return { ok: false, msg: '없는 장신구' };
+    const cost = ACC_ENHANCE_COST(inst.enh || 0);
+    if (s.gold < cost) return { ok: false, msg: `골드 ${cost.toLocaleString()} 필요` };
+    s.gold -= cost;
+    inst.enh = (inst.enh || 0) + 1;
+    audio.sfx('enhance');
+    this.ui.updateHUD();
+    this.save();
+    return { ok: true, enh: inst.enh };
   }
 
   /* ── 분해소 ───────────────────────────── */
@@ -3018,15 +3173,6 @@ export class Game {
         if (d < 3.0) { near = { type: 'ore', label: '광석 캐기 ⛏️', action: () => this.mine(ore) }; break; }
       }
     }
-    if (!near && this.zonePortals) {
-      for (const pt of this.zonePortals) {
-        const d = Math.hypot(pt.x - p.x, pt.z - p.z);
-        if (d < 4.8 && this.portalLock <= 0) {
-          this.enterZone(pt.to, false, this.state.zone);
-          return;
-        }
-      }
-    }
     const key = near && near.type + near.label;
     if (key !== this._nearKey) {
       this._nearKey = key;
@@ -3066,10 +3212,9 @@ export class Game {
   }
 
   travel(zoneId) {
-    if (zoneId === this.state.zone) { this.ui.closeAll(); return; }
     if (!ZONE_BY_ID[zoneId]) return;
     this.ui.closeAll();
-    this.enterZone(zoneId, false, this.state.zone);
+    this.enterZone(zoneId, true);
   }
 
   /* ── 시설 이름 라벨 ───────────────────── */
@@ -3271,6 +3416,11 @@ export class Game {
       buy: (id) => g.buy(id),
       sell: (id, n) => g.sellMaterial(id, n),
       alchemy: (id) => g.alchemy(id),
+      accessories: () => ({ owned: g.state.acc, equipped: g.state.accEquipped }),
+      craftAcc: (id) => g.alchemy('acc_' + id),
+      equipAcc: (uid) => g.equipAccessory(uid),
+      unequipAcc: (uid) => g.unequipAccessory(uid),
+      enhanceAcc: (uid) => g.enhanceAccessory(uid),
       salvage: (id) => g.salvage(id),
       daily: () => g.claimDaily(),
       upgradeDash: () => g.upgradeDash(),

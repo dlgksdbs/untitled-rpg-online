@@ -18,8 +18,8 @@ const ok = (cond, name, extra) => {
 
   /* ── 구역 ─────────────────────────────── */
   const zoneIds = D.ZONES.map((z) => z.id);
-  ok(D.ZONES.length === 14, '14개 구역(루나마을 + 13 사냥터)', D.ZONES.length);
-  for (const id of ['luna', 'goblin', 'bluewater', 'cave', 'desert', 'lava', 'abyss', 'maple', 'dojo', 'glacier', 'edge', 'winter1', 'winter2', 'winter3']) {
+  ok(D.ZONES.length === 16, '16개 구역(루나마을 + 15 사냥터)', D.ZONES.length);
+  for (const id of ['luna', 'goblin', 'bluewater', 'cave', 'desert', 'lava', 'abyss', 'maple', 'dojo', 'hongwol', 'gateway', 'glacier', 'edge', 'winter1', 'winter2', 'winter3']) {
     ok(zoneIds.includes(id), `구역 존재: ${id}`);
   }
   ok(D.ZONE_BY_ID.goblin.range === '1~5', '고블린 마을 1~5');
@@ -50,7 +50,10 @@ const ok = (cond, name, extra) => {
   ok(edges.has('bluewater>desert'), '푸른 색의 물 건너 → 고대 사막');
   ok(edges.has('cave>lava'), '지하 동굴 가장 깊은 곳 → 심층 용암 호수');
   ok(edges.has('lava>abyss'), '심층 용암 호수 → 나락화');
-  ok(edges.has('lava>maple'), '심층 용암 호수 → 메이플 월드');
+  ok(edges.has('desert>maple'), '고대 사막 → 메이플 월드');
+  ok(!edges.has('lava>maple'), '용암 호수는 메이플 월드와 직접 이어지지 않는다(제없알 동선)');
+  ok(edges.has('dojo>hongwol'), '무사관 → 홍월단');
+  ok(edges.has('winter3>gateway'), '겨울성 3관문 → ???');
   ok(edges.has('maple>dojo'), '메이플 월드 → 무사관');
   ok(edges.has('dojo>glacier'), '무사관 → 파라밤 빙하');
   ok(edges.has('glacier>edge'), '파라밤 빙하 → 빙하의 일각지대');
@@ -68,7 +71,7 @@ const ok = (cond, name, extra) => {
     const cur = q.shift();
     for (const g of D.GATES[cur] || []) if (!seen.has(g.to)) { seen.add(g.to); q.push(g.to); }
   }
-  ok(seen.size === 14, '루나마을에서 모든 구역 도달 가능', [...zoneIds].filter((z) => !seen.has(z)));
+  ok(seen.size === 16, '루나마을에서 모든 구역 도달 가능', [...zoneIds].filter((z) => !seen.has(z)));
 
   /* ── 마을 시설 7종 ────────────────────── */
   const facIds = D.FACILITIES.map((f) => f.id);
@@ -80,6 +83,46 @@ const ok = (cond, name, extra) => {
   ok(D.FACILITY_BY_ID.craft.x < 0, '무기 제작소는 왼쪽');
   ok(D.DAILY_REWARD === 7000, '1일 보상 7,000G');
   ok(D.DASH_UPGRADE_COST === 25000, '대시 업그레이드 25,000G');
+
+  /* ── 장신구(악세사리) ──────────────────── */
+  ok(Array.isArray(D.ACCESSORIES) && D.ACCESSORIES.length >= 6, '장신구 6종 이상', D.ACCESSORIES.length);
+  ok(D.ACC_SLOTS.length === 3, '장신구 3슬롯');
+  ok(D.ACC_SLOTS.map((x) => x.id).join(',') === 'ring,neck,ear', '슬롯 = 반지·목걸이·귀걸이');
+  for (const a of D.ACCESSORIES) {
+    ok(D.ACC_SLOTS.some((sl) => sl.id === a.slot), `장신구 슬롯 유효: ${a.id}`);
+    ok(Object.keys(a.mats || {}).every((m) => D.MATERIALS[m]), `장신구 재료 유효: ${a.id}`);
+    const hi = D.accStats(a, 100, 0), lo = D.accStats(a, 1, 0);
+    ok(hi.atk >= lo.atk, `품질이 높으면 능력치가 높다: ${a.id}`, [lo.atk, hi.atk]);
+    ok(D.accStats(a, 100, 5).atk >= hi.atk, `강화하면 능력치가 오른다: ${a.id}`);
+  }
+  for (const a of D.ACCESSORIES) {
+    ok(D.ALCHEMY.some((r) => r.out && r.out.kind === 'acc' && r.out.acc === a.id), `조합소에서 제작 가능: ${a.id}`);
+  }
+  ok(D.ACC_ENHANCE_COST(0) < D.ACC_ENHANCE_COST(5), '장신구 강화 비용은 단계마다 오른다');
+  ok(D.QUESTS.some((q) => q.goal.zone === 'hongwol'), '길잡이 퀘스트 — 홍월단');
+  ok(D.QUESTS.some((q) => q.goal.zone === 'winter3' && q.goal.kind === 'boss'), '길잡이 퀘스트 — 겨울성 수호신');
+
+  /* ── 한 장의 땅 (월드 배치) ─────────────── */
+  ok(!!D.WORLD && D.WORLD.zones, '월드 배치 데이터');
+  for (const z of D.ZONES) ok(!!D.WORLD.zones[z.id], `월드 좌표 존재: ${z.id}`);
+  const placed = Object.entries(D.WORLD.zones);
+  let overlap = 0;
+  for (let i = 0; i < placed.length; i++) {
+    for (let j = i + 1; j < placed.length; j++) {
+      const a = placed[i][1], b = placed[j][1];
+      const d = Math.hypot(a.x - b.x, a.z - b.z);
+      if (d < a.r + b.r) overlap++;
+    }
+  }
+  ok(overlap === 0, '구역 경계가 서로 겹치지 않는다', overlap);
+  for (const [from, list] of Object.entries(D.GATES)) {
+    for (const g of list) {
+      const a = D.WORLD.zones[from], b = D.WORLD.zones[g.to];
+      if (!a || !b) continue;
+      const d = Math.hypot(a.x - b.x, a.z - b.z);
+      ok(d - a.r - b.r < 190, `연결로가 너무 길지 않다: ${from}→${g.to} (${Math.round(d - a.r - b.r)}m)`);
+    }
+  }
 
   /* ── 무기 · 품질 ──────────────────────── */
   ok(D.WEAPONS.length === 13, '무기 13종', D.WEAPONS.length);
@@ -122,7 +165,7 @@ const ok = (cond, name, extra) => {
   ok(D.SKILLS.harden.buff.def === 0.6, '경질화 피해 감소');
 
   /* ── 퀘스트 ───────────────────────────── */
-  ok(D.QUESTS.length === 15, '길잡이 퀘스트 15단계', D.QUESTS.length);
+  ok(D.QUESTS.length === 17, '길잡이 퀘스트 17단계', D.QUESTS.length);
   const quests = D.QUESTS;
   ok(quests[0].goal.kind === 'kill' && quests[0].goal.type === 'goblin' && quests[0].goal.count === 10, '1단계 고블린 10마리');
   ok(quests[1].goal.kind === 'sell', '2단계 전리품 판매');
@@ -136,7 +179,7 @@ const ok = (cond, name, extra) => {
   ok(quests[12].goal.type === 'samurai' && quests[12].goal.count === 6, '13단계 무사 6마리');
   ok(quests[13].goal.weapon === 'katana', '14단계 카타나 제작');
   ok(quests[14].goal.kind === 'boss' && quests[14].goal.zone === 'dojo', '15단계 선혈의 사무라이');
-  ok(quests[14].reward.skills.includes('iai') && quests[14].reward.skills.includes('bloodslash'), '최종 보상 일섬·선혈 슬래쉬');
+  ok(quests[14].reward.skills.includes('iai') && quests[14].reward.skills.includes('bloodslash'), '보상 일섬·선혈 슬래쉬');
   ok(quests.every((x) => x.reward && (x.reward.gold > 0 || x.reward.exp > 0)), '모든 단계 보상 존재');
   for (const step of quests) {
     if (step.goal.kind === 'kill' || step.goal.kind === 'boss') ok(!!D.ZONE_BY_ID[step.goal.zone], `퀘스트 구역 유효: ${step.title}`);

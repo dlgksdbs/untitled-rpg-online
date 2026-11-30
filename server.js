@@ -989,16 +989,21 @@ pingTimer.unref && pingTimer.unref();
 
 /* ── 정적 파일 ─────────────────────────────── */
 app.use(express.static(path.join(__dirname, 'public'), {
-  etag: true,
+  etag: false,
+  lastModified: false,
   maxAge: 0,
   setHeaders(res, filePath) {
+    // 폰에서 예전 화면이 남지 않도록 — 코드·문서는 절대 저장하지 않는다
     if (/\.(png|jpg|svg|woff2?)$/.test(filePath)) res.setHeader('Cache-Control', 'public, max-age=3600');
-    else res.setHeader('Cache-Control', 'no-cache');
+    else res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
   }
 }));
 
 app.use((req, res, next) => {
   if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
