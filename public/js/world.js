@@ -16,6 +16,7 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 let DOT_TEX = null;
 let GATE_CLEAR = [];
 let SPAWN_CLEAR = [];
+let ROAD_CLEAR = [];
 let PORTAL_FX = [];
 let FLAMES = [];
 let GRASS = [];
@@ -774,12 +775,27 @@ function fireflies(count, color, radius, height = 6) {
   return p;
 }
 
+/* 길(중심→문)에서 벗어난 거리 — 나무·바위가 길 위에 서지 않게 */
+function roadDist(x, z) {
+  let best = 1e9;
+  for (const g of ROAD_CLEAR) {
+    const len = Math.hypot(g.x, g.z) || 1;
+    const ux = g.x / len, uz = g.z / len;
+    const t = Math.max(0, Math.min(len, x * ux + z * uz));
+    const dx = x - ux * t, dz = z - uz * t;
+    const d = Math.hypot(dx, dz);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
 function scatter(group, count, rMin, rMax, make, opts = {}) {
   let placed = 0, guard = 0;
   while (placed < count && guard++ < count * 10) {
     const a = R(0, Math.PI * 2), r = R(rMin, rMax);
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (opts.center && Math.hypot(x - opts.center[0], z - opts.center[1]) < (opts.clear || 14)) continue;
+    if (ROAD_CLEAR.length && roadDist(x, z) < (opts.roadClear || 7.5)) continue;
     if (GATE_CLEAR.some((g) => Math.hypot(x - g.x, z - g.z) < (opts.gateClear || 18))) continue;
     if (opts.avoid && opts.avoid(x, z)) continue;
     if (SPAWN_CLEAR.some((c) => Math.hypot(x - c.x, z - c.z) < (opts.spawnClear || 12))) continue;
@@ -1467,6 +1483,7 @@ export function buildZone(zoneId, opts = {}) {
   };
   const gates = opts.gates || GATES[zoneId] || [];
   GATE_CLEAR = gates;
+  ROAD_CLEAR = gates;
   GRASS = [];
   FLOWERS = [];
   BUSHES = [];
