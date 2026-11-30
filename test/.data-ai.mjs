@@ -465,7 +465,7 @@ export const WORLD = {
   center: [250, -1250],
   zones: {
     luna:      { x: 0,    z: 0,     r: 42 },
-    goblin:    { x: 0,    z: -260,  r: 110 },
+    goblin:    { x: 0,    z: -238,  r: 110 },
     bluewater: { x: 340,  z: -260,  r: 100 },
     desert:    { x: 700,  z: -260,  r: 130 },
     maple:     { x: 700,  z: -620,  r: 120 },
