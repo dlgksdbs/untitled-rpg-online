@@ -1064,7 +1064,12 @@ export class Game {
       if (!e) continue;
       const cx = e.x - cur.x, cz = e.z - cur.z;
       const d = Math.hypot(p.x - cx, p.z - cz);
-      if (d < (e.r * 0.86) && d < bd) { bd = d; best = { id: g.to, d }; }
+      // 문 길 위에서 경계를 막 넘어선 순간 — 너무 깊이 들어가면 도착 카메라가 문에 끼인다
+      if (d > e.r - 3 || d >= bd) continue;
+      const glen = Math.hypot(g.x, g.z) || 1;
+      const perp = Math.abs(p.x * (g.z / glen) - p.z * (g.x / glen));
+      if (perp > 13) continue;
+      bd = d; best = { id: g.to, d };
     }
     if (best) {
       this.enterZone(best.id, false, cur.id);

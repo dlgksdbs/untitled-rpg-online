@@ -67,19 +67,19 @@ function buildLink(root, zoneA, zoneB) {
   const g = { add: (m) => parts.push(m) };
   const W = kind === 'bridge' ? 11 : 13;
 
-  // 길바닥
-  const roadKind = ROAD_KIND[zoneA] || 'path';
+  // 길바닥 — 다리는 나무 판자, 나머지는 구역 바닥 재질
+  const roadKind = kind === 'bridge' ? 'wood' : (ROAD_KIND[zoneA] || 'path');
   const road = new THREE.Mesh(
     new THREE.BoxGeometry(W, 0.22, len + pad * 2),
-    tmat(roadKind, { rx: 2, ry: Math.max(2, Math.round(len / 6)), color: 0xffffff, bump: 0.05 })
+    tmat(roadKind, { rx: 2, ry: Math.max(2, Math.round(len / 3.2)), color: kind === 'bridge' ? 0xc8a878 : 0xffffff, bump: 0.05 })
   );
   road.position.set(mx, 0.02, mz);
   road.rotation.y = ang;
   road.receiveShadow = true;
   g.add(road);
 
-  // 길 양옆 땅띠 — 길이 뜨지 않게
-  for (const side of [-1, 1]) {
+  // 길 양옆 땅띠 — 길이 뜨지 않게 (다리는 물 위라 생략)
+  for (const side of kind === 'bridge' ? [] : [-1, 1]) {
     const verge = new THREE.Mesh(
       new THREE.BoxGeometry(2.6, 0.16, len + pad * 2),
       tmat(roadKind, { rx: 1, ry: Math.max(2, Math.round(len / 6)), color: 0xb0a084 })
