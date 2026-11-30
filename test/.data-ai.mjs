@@ -528,7 +528,7 @@ export const FACILITIES = [
   { id: 'general', name: '잡화점', icon: '🛒', x: 8, z: -14, r: 3.0, panel: 'general', desc: '재료 · 물약 구매' },
   { id: 'alchemy', name: '조합소', icon: '🧪', x: -16, z: -7, r: 3.0, panel: 'alchemy', desc: '포션 · 스프 · 파편 조합' },
   { id: 'salvage', name: '분해소', icon: '🔨', x: -8, z: -14, r: 3.0, panel: 'salvage', desc: '무기 · 전리품 분해' },
-  { id: 'daily', name: '1일 보상', icon: '🎁', x: 9.5, z: -16.5, r: 2.6, panel: 'daily', desc: '하루 1회 7,000G' },
+  { id: 'daily', name: '1일 보상', icon: '🎁', x: 14.5, z: -21, r: 2.6, panel: 'daily', desc: '하루 1회 7,000G' },
   { id: 'market', name: '거래소 지기 미로', icon: '🏪', x: -22, z: 10, r: 2.8, panel: 'market', desc: '실시간 거래소' },
   { id: 'dashMaster', name: '폭포 지기', icon: '💨', x: 20, z: 12, r: 2.8, panel: 'dash', desc: '대시 업그레이드' }
 ];

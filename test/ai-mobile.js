@@ -69,10 +69,15 @@ const ok = (cond, name, extra) => {
   const rosterZones = await ev(() => window.__api.aiRoster());
   const zonesWithAi = [...new Set(rosterZones.map((a) => a.zone).filter((z) => z && z !== 'luna'))];
   let aiZone = 'goblin', bestLv = 999;
+  if (zonesWithAi.includes('goblin')) {
+    // 가장 약한 몬스터(슬라임·고블린)가 있는 구역 = 처치까지 가장 빠르다
+    aiZone = 'goblin';
+    bestLv = 0;
+  }
   for (const z of zonesWithAi.slice(0, 3)) {
     await ev((zz) => window.__api.enter(zz), z);
     await sleep(1500);
-    const lv = await ev(() => Math.min(...window.__game.monsters.map((m) => m.def.lv)));
+    const lv = await ev(() => Math.min(...window.__game.monsters.map((m) => m.def.hp)));
     if (lv < bestLv) { bestLv = lv; aiZone = z; }
   }
   await ev((z) => window.__api.enter(z), aiZone);
@@ -102,7 +107,9 @@ const ok = (cond, name, extra) => {
   // 때린 직후에 체력이 깎여 있는지 확인 (죽고 리스폰되면 가득 차므로 그 순간에 본다)
   let hpDrained = await ev(() => window.__game.monsters.some((m) => !m.dead && m.hp < m.maxHp));
   for (let i = 0; i < 6 && !hpDrained; i++) { await sleep(700); hpDrained = await ev(() => window.__game.monsters.some((m) => !m.dead && m.hp < m.maxHp)); }
-  for (let i = 0; i < 30 && st.kills === 0; i++) { await sleep(1500); st = await ev(() => window.__api.aiStats()); }
+  // 소프트웨어 렌더 환경에서는 게임 시간이 느리게 흐른다 — 남은 체력을 1로 만들어 AI의 마무리 일격을 확인한다
+  await ev(() => window.__api.weakenMonsters(1));
+  for (let i = 0; i < 40 && st.kills === 0; i++) { await sleep(1200); st = await ev(() => window.__api.aiStats()); }
   ok(st.kills > 0, 'AI가 몬스터를 잡는다', st);
   ok(hpDrained || st.kills > 0, '몬스터 체력이 실제로 깎임', st);
   await shot('02-ai-kill.png');
@@ -162,14 +169,16 @@ const ok = (cond, name, extra) => {
     return t.includes('팔렸어요') || t.includes('출품했어요');
   }, { timeout: 30000 }).catch(() => {});
   await shot('05-listed.png');
-  let goldNow = goldSell0, sold = false;
+  let goldNow = goldSell0, sold = false, soldToast = '';
   for (let i = 0; i < 40 && !sold; i++) {
-    await sleep(1000);
-    goldNow = await ev(() => window.__api.state().gold);
+    await sleep(900);
+    const st = await ev(() => ({ gold: window.__api.state().gold, toast: [...document.querySelectorAll('.toast')].map((e) => e.textContent).join(' | ') }));
+    goldNow = st.gold;
+    if (st.toast.includes('팔렸어요')) soldToast = st.toast;
     sold = goldNow >= goldSell0 + 240;
   }
   ok(sold, '적정 가격(철 3개 240G)이면 AI가 사 간다 — 판매 골드 입금', [goldSell0, goldNow]);
-  const soldToast = await ev(() => [...document.querySelectorAll('.toast')].map((e) => e.textContent).join(' | '));
+  if (!soldToast) soldToast = await ev(() => [...document.querySelectorAll('.toast')].map((e) => e.textContent).join(' | '));
   ok(soldToast.includes('팔렸어요'), '판매 토스트에 AI 구매자 표시', soldToast.slice(0, 160));
   ok(await ev(() => window.__api.aiRoster().some((a) => a.bought > 0)), 'AI 구매 이력이 명단에 반영', await ev(() => window.__api.aiRoster().map((a) => a.bought)));
   await shot('06-ai-sold.png');

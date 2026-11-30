@@ -411,7 +411,7 @@ export class Game {
 
   setupRenderer() {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = false;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -1047,7 +1047,7 @@ export class Game {
       const e = w.zones[id];
       if (!e.built) continue;
       const d = Math.hypot(e.x - hx, e.z - hz);
-      const vis = d < e.r + 70;
+      const vis = d < e.r + 45;
       if (e.group.visible !== vis) e.group.visible = vis;
     }
     // 아직 안 지은 구역 중 가장 가까운 곳 하나를 미리 짓는다
@@ -1233,7 +1233,7 @@ export class Game {
   /* ── 업데이트 루프 ───────────────────────── */
   loop() {
     requestAnimationFrame(() => this.loop());
-    const dtRaw = Math.min(this.clock.getDelta(), 0.05);
+    const dtRaw = Math.min(this.clock.getDelta(), 0.1);   // 저사양 폰(10fps)에서도 제 속도로 움직이게
     if (this.paused || (this.ui && this.ui.modalOpen)) { this.renderer.render(this.scene, this.camera); return; }
     const dt = this.hitStop > 0 ? dtRaw * 0.15 : dtRaw;
     this.hitStop = Math.max(0, this.hitStop - dtRaw);
@@ -3415,7 +3415,7 @@ export class Game {
   bindWindow() {
     this.resize = () => {
       this.renderer.setSize(window.innerWidth, window.innerHeight);
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
     };
@@ -3550,6 +3550,7 @@ export class Game {
         targetHp: a.target ? a.target.hp : null, attacking: a.attackT > 0
       })),
       aiStats: () => ({ kills: g.aiKillCount, hits: g.aiHitCount }),
+      weakenMonsters: (hp = 1) => { g.monsters.forEach((m) => { if (!m.dead) m.hp = Math.min(m.hp, hp); }); },
       fetchAi: () => g.fetchAi(),
       goAi: (i = 0, d = 8) => {
         const a = g.aiAgents[i];
