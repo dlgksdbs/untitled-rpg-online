@@ -44,6 +44,13 @@ export function linkEnds(zoneA, zoneB) {
   return { a, b, ga, gb };
 }
 
+const GROUND_KIND = {
+  luna: 'grass_lush', goblin: 'grass_lush', bluewater: 'sand', desert: 'sand', maple: 'grass_maple',
+  dojo: 'stone_warm', hongwol: 'path', glacier: 'snow', edge: 'snow',
+  winter1: 'snow', winter2: 'snow', winter3: 'snow', gateway: 'stone_dark',
+  cave: 'stone_dark', lava: 'stone_dark', abyss: 'stone_abyss'
+};
+
 const ROAD_KIND = {
   luna: 'path', goblin: 'path', bluewater: 'sand', desert: 'sand', maple: 'path',
   dojo: 'stone_warm', hongwol: 'stone_warm', glacier: 'snow', edge: 'snow',
@@ -65,7 +72,7 @@ function buildLink(root, zoneA, zoneB) {
   const pad = 3;
   const parts = [];
   const g = { add: (m) => parts.push(m) };
-  const W = kind === 'bridge' ? 11 : 13;
+  const W = kind === 'bridge' ? 8.5 : 11;
 
   // 길바닥 — 다리는 나무 판자, 나머지는 구역 바닥 재질
   const roadKind = kind === 'bridge' ? 'wood' : (ROAD_KIND[zoneA] || 'path');
@@ -78,17 +85,6 @@ function buildLink(root, zoneA, zoneB) {
   road.receiveShadow = true;
   g.add(road);
 
-  // 길 양옆 땅띠 — 길이 뜨지 않게 (다리는 물 위라 생략)
-  for (const side of kind === 'bridge' ? [] : [-1, 1]) {
-    const verge = new THREE.Mesh(
-      new THREE.BoxGeometry(2.6, 0.16, len + pad * 2),
-      tmat(roadKind, { rx: 1, ry: Math.max(2, Math.round(len / 6)), color: 0xb0a084 })
-    );
-    verge.position.set(mx + Math.cos(ang) * side * (W / 2 + 1.3), -0.02, mz - Math.sin(ang) * side * (W / 2 + 1.3));
-    verge.rotation.y = ang;
-    verge.receiveShadow = true;
-    g.add(verge);
-  }
 
   if (kind === 'bridge') {
     // 난간 · 말뚝 · 물 위 다리
@@ -172,12 +168,98 @@ function buildLink(root, zoneA, zoneB) {
     }
   }
 
+  // 길가 풍경 — 빈 들판으로 보이지 않게 양옆으로 숲과 바위를 세운다
+  addRoadside(parts, a, b, ang, len, W, zoneA, zoneB, kind);
+
   // 길 위에 서는 이정표 — 어느 구역으로 가는지
   const label = `${ZONE_BY_ID[zoneB] ? ZONE_BY_ID[zoneB].name : zoneB}`;
   const sign = makeSignpost(label, a, b, ang);
   root.add(mergeByMaterial(parts));
   root.add(sign);
   return { zoneA, zoneB, kind, a, b, len, ang };
+}
+
+/* 연결로 양옆 풍경 — 구역 색에 맞춘 나무·바위·풀 */
+function addRoadside(parts, a, b, ang, len, W, zoneA, zoneB, kind) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const nx = Math.cos(ang), nz = -Math.sin(ang);        // 길의 법선
+  const snow = ['glacier', 'edge', 'winter1', 'winter2', 'winter3', 'gateway'].includes(zoneA)
+    || ['glacier', 'edge', 'winter1', 'winter2', 'winter3', 'gateway'].includes(zoneB);
+  const desert = zoneA === 'desert' || zoneB === 'desert';
+  const lava = zoneA === 'lava' || zoneB === 'lava' || zoneA === 'abyss' || zoneB === 'abyss';
+  const cave = kind === 'cave';
+  const n = Math.max(6, Math.round(len / 3.4));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    for (const side of [-1, 1]) {
+      if (Math.random() < 0.35) continue;
+      const off = W / 2 + R(3.5, 26);
+      const px = a.x + dx * t + nx * side * off;
+      const pz = a.z + dz * t + nz * side * off;
+      const r = Math.random();
+      if (cave || lava) {
+        const h = R(6, 18);
+        const col = cyl(R(2, 4.2), R(2.6, 5.2), h, cave ? 0x46506a : 0x3a3336, 6);
+        col.position.set(px, h / 2 - 1.5, pz);
+        parts.push(col);
+        if (r < 0.35) {
+          const glow = new THREE.Mesh(new THREE.OctahedronGeometry(R(0.5, 1.0), 0),
+            mat(cave ? 0x7fd6f0 : 0xff8a5a, { emissive: cave ? 0x3fa8d8 : 0xd8502a, emissiveIntensity: 1.0 }));
+          glow.position.set(px, R(1.4, 3.4), pz);
+          parts.push(glow);
+        }
+      } else if (snow) {
+        const h = R(3, 10);
+        const spike = cone(R(1.6, 3.4), h, 0xd8ecf8, 5);
+        spike.position.set(px, h / 2 - 0.4, pz);
+        parts.push(spike);
+        if (r < 0.25) {
+          const trunk = cyl(0.28, 0.4, 2.2, 0x6a4a30, 5);
+          trunk.position.set(px, 1.1, pz);
+          parts.push(trunk);
+          for (let k = 0; k < 3; k++) {
+            const lay = cone(2.0 - k * 0.45, 2.4, 0xe8f4ff, 7);
+            lay.position.set(px, 2.6 + k * 1.5, pz);
+            parts.push(lay);
+          }
+        }
+      } else if (desert) {
+        if (r < 0.4) {
+          const dune = sph(R(6, 16), 0xe0c48f, {}, 8);
+          dune.scale.y = R(0.25, 0.45);
+          dune.position.set(px, -0.6, pz);
+          parts.push(dune);
+        } else {
+          const st = new THREE.Mesh(new THREE.IcosahedronGeometry(R(0.6, 1.6), 0),
+            tmat('stone', { color: 0xb8a082, flat: true }));
+          st.position.set(px, 0.3, pz);
+          parts.push(st);
+        }
+      } else {
+        if (r < 0.55) {
+          const trunk = cyl(0.18 * 1.5, 0.3 * 1.5, 3.6, 0x6a4a30, 6);
+          trunk.position.set(px, 1.8, pz);
+          parts.push(trunk);
+          const leafCol = zoneA === 'hongwol' || zoneB === 'hongwol'
+            ? 0xff9ab0
+            : (zoneA === 'maple' || zoneB === 'maple' ? 0xd98fa6 : 0x5f9a4a);
+          for (let k = 0; k < 3; k++) {
+            const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(R(1.2, 1.9), 0),
+              zoneA === 'hongwol' || zoneB === 'hongwol' || zoneA === 'maple' || zoneB === 'maple'
+                ? mat(leafCol, { flat: true })
+                : tmat('leaf', { color: leafCol, flat: true, rx: 1, ry: 1 }));
+            blob.position.set(px + R(-1.2, 1.2), 3.4 + k * 0.9 + R(-0.3, 0.3), pz + R(-1.2, 1.2));
+            parts.push(blob);
+          }
+        } else {
+          const st = new THREE.Mesh(new THREE.IcosahedronGeometry(R(0.5, 1.3), 0),
+            tmat('stone', { color: 0x9f9a8c, flat: true }));
+          st.position.set(px, 0.25, pz);
+          parts.push(st);
+        }
+      }
+    }
+  }
 }
 
 function makeSignpost(label, a, b, ang) {
@@ -272,6 +354,16 @@ export function buildWorld(activeId = 'luna') {
     const built = buildZone(id, { world: true, gates });
     built.group.position.set(entry.x, 0, entry.z);
     root.add(built.group);
+    // 구역 바닥이 들판 위에 툭 떠 보이지 않게 — 가장자리를 비탈로 이어 준다
+    const zd = ZONE_BY_ID[id];
+    const col = (zd && zd.palette && zd.palette.ground) || 0x8a9a72;
+    const skirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(entry.r + 15, entry.r + 46, 0.9, 64, 1, true),
+      tmat(GROUND_KIND[id] || 'grass_lush', { rx: 10, ry: 3, color: col, side: THREE.DoubleSide })
+    );
+    skirt.position.set(entry.x, -0.45, entry.z);
+    skirt.receiveShadow = true;
+    root.add(skirt);
     entry.group = built.group;
     entry.local = built;
     entry.gates = gates;

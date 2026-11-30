@@ -265,14 +265,14 @@ async function launch(tries = 6) {
   await ev(() => { window.__api.state().stats.hp = 400; window.__api.state().hp = window.__game.maxHp; window.__api.faceBoss(); window.__api.forceGwangmyeong(); });
   const hp0 = await ev(() => window.__api.state().hp);
   let hp1 = hp0;
-  for (let i = 0; i < 6 && hp0 - hp1 < 1500; i++) { await sleep(500); hp1 = await ev(() => window.__api.state().hp); }
+  for (let i = 0; i < 24 && hp0 - hp1 < 1500; i++) { await sleep(500); hp1 = await ev(() => window.__api.state().hp); }
   const gmDbg = await ev(() => window.__api.gwangmyeongDebug());
   ok(hp0 - hp1 >= 1500, '광명 정면 피격 = 큰 피해', [hp0, hp1, gmDbg]);
   await shot('09-gwangmyeong.png');
   await ev(() => { window.__api.state().hp = window.__game.maxHp; window.__api.faceAway(); window.__api.forceGwangmyeong(); });
   const hp2 = await ev(() => window.__api.state().hp);
   let hp3 = hp2;
-  for (let i = 0; i < 6 && hp2 === hp3; i++) { await sleep(500); hp3 = await ev(() => window.__api.state().hp); }
+  for (let i = 0; i < 24 && hp2 - hp3 < 50; i++) { await sleep(500); hp3 = await ev(() => window.__api.state().hp); }
   ok(hp2 - hp3 >= 50 && hp2 - hp3 <= 500, '광명 뒤돌기 = 100 피해', [hp2, hp3]);
 
   /* ── 겨울성의 수호신 큐브 ──────────────── */

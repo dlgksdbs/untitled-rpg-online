@@ -105,6 +105,7 @@ export class Game {
       acc: {},                 // uid → { id, q, enh }
       accEquipped: [null, null, null],
       accSeq: 1,
+      visited: ['luna'],
       skillsOwned: STARTER_SKILLS.slice(),
       skillsEquipped: ['strike', 'regen', null, null],
       questIndex: 0,
@@ -196,7 +197,12 @@ export class Game {
     this.ui.updateSkillBar();
     this.ui.setZone(this.zoneDef);
     this.loop();
+    this.prebuildWorld();
   }
+
+  /* 다가오는 구역을 미리 한 칸씩 세운다 — 문을 넘는 순간에 짓느라 멈추지 않게.
+     걷는 방향의 구역은 40초 이상 먼저 지어지므로 체감 끊김이 없다. */
+  prebuildWorld() { /* 호환용 — 실제 준비는 updateZoneVisibility 에서 거리 기준으로 한다 */ }
 
   begin() {
     if (!this.state.name || this.state.name === '한윤') {
@@ -505,6 +511,7 @@ export class Game {
     }
     if (!s.items) s.items = { soup: 0, protect: 1 };
     if (!s.acc || typeof s.acc !== 'object') s.acc = {};
+    if (!Array.isArray(s.visited)) s.visited = ['luna'];
     if (!Array.isArray(s.accEquipped) || s.accEquipped.length !== 3) s.accEquipped = [null, null, null];
     s.accEquipped = s.accEquipped.map((u) => (u && s.acc[u] ? u : null));
     if (!s.accSeq) s.accSeq = Object.keys(s.acc).length + 1;
@@ -902,6 +909,8 @@ export class Game {
     const dz = prevEntry ? entry.z - prevEntry.z : 0;
 
     this.state.zone = id;
+    if (!Array.isArray(this.state.visited)) this.state.visited = [];
+    if (!this.state.visited.includes(id)) this.state.visited.push(id);
     this.zoneChanging = false;
     this.zoneGroup = entry.group;
     this.zoneEntry = entry;
@@ -951,12 +960,14 @@ export class Game {
       const sp = z.spawn || [0, 26];
       this.hero.position.set(sp[0], 0, sp[1]);
       this.cameraYaw = 0;
+      this.cameraPitch = 0.16;
+      this.camPivot = null;
+      this._camDist = undefined;
+      this.snapCamera();
     }
     this.heroYaw = this.cameraYaw + Math.PI;
     this.hero.rotation.set(0, this.heroYaw, 0);
     this.heroDown = 0;
-    this.cameraPitch = 0.16;
-    this.snapCamera();
     this.portalLock = 0.6;
     this.syncAiPlayers();
     this.state.hp = clamp(this.state.hp, 1, this.maxHp);
@@ -1038,6 +1049,22 @@ export class Game {
       const d = Math.hypot(e.x - hx, e.z - hz);
       const vis = d < e.r + 70;
       if (e.group.visible !== vis) e.group.visible = vis;
+    }
+    // 아직 안 지은 구역 중 가장 가까운 곳 하나를 미리 짓는다
+    if (this._building) return;
+    let best = null, bd = 460;
+    for (const id in w.zones) {
+      const e = w.zones[id];
+      if (e.built) continue;
+      const d = Math.hypot(e.x - hx, e.z - hz) - e.r;
+      if (d < bd) { bd = d; best = id; }
+    }
+    if (best) {
+      this._building = true;
+      setTimeout(() => {
+        try { w.buildOne(best); } catch (err) { /* ignore */ }
+        this._building = false;
+      }, 30);
     }
   }
 
@@ -3277,18 +3304,15 @@ export class Game {
     const p = this.hero.position;
     if (!this.camPivot) this.camPivot = new THREE.Vector3(p.x, p.y + 3.2, p.z);
 
-    // 터치로 예약된 시점 회전을 프레임마다 부드럽게 소화 (끊김·튐 없이)
-    const ease = 1 - Math.exp(-dt * 24);
+    // 손가락 움직임을 그대로 따라간다 (1:1). 남은 입력만 아주 살짝 다듬는다.
     if (this.look.yaw !== 0 || this.look.pitch !== 0) {
-      const yawStep = this.look.yaw * ease;
-      const pitchStep = this.look.pitch * ease;
-      this.cameraYaw += yawStep;
-      const wantPitch = clamp(this.cameraPitch + pitchStep, 0.04, 1.12);
-      this.look.pitch -= (wantPitch - this.cameraPitch);
-      this.cameraPitch = wantPitch;
-      this.look.yaw -= yawStep;
-      if (Math.abs(this.look.yaw) < 0.0004) this.look.yaw = 0;
-      if (Math.abs(this.look.pitch) < 0.0004) this.look.pitch = 0;
+      const ease = 1 - Math.exp(-dt * 60);
+      this.cameraYaw += this.look.yaw * ease;
+      this.cameraPitch = clamp(this.cameraPitch + this.look.pitch * ease, 0.03, 1.12);
+      this.look.yaw *= (1 - ease);
+      this.look.pitch *= (1 - ease);
+      if (Math.abs(this.look.yaw) < 0.0002) this.look.yaw = 0;
+      if (Math.abs(this.look.pitch) < 0.0002) this.look.pitch = 0;
     }
 
     // 시작점(pivot)만 부드럽게 따라가고, 회전은 지연 없이 (카메라가 손가락을 즉시 따라온다)
@@ -3298,10 +3322,32 @@ export class Game {
     this.camPivot.y += (p.y + 2.55 - this.camPivot.y) * (1 - Math.exp(-dt * 10));
 
     const cp = Math.cos(this.cameraPitch);
+    // 카메라가 건물·바위에 파묻히지 않게 — 시선 방향 벽까지만 물러난다
+    const dirX = Math.sin(this.cameraYaw) * cp, dirZ = Math.cos(this.cameraYaw) * cp;
+    let wantDist = this.cameraDist;
+    if (this.zoneColliders && this.zoneColliders.length) {
+      const ox = this.camPivot.x, oz = this.camPivot.z;
+      for (const c of this.zoneColliders) {
+        const r = (c.r || 1) + 0.9;
+        const sx = ox - c.x, sz = oz - c.z;
+        const b = sx * dirX + sz * dirZ;
+        const cc = sx * sx + sz * sz - r * r;
+        const disc = b * b - cc;
+        if (disc < 0) continue;
+        const t = -b - Math.sqrt(disc);
+        if (t > 0.6 && t < wantDist) wantDist = t;
+      }
+    }
+    // 너무 가까워지면 캐릭터가 화면을 덮으므로 최소 거리를 둔다
+    if (wantDist < 6.2) wantDist = Math.min(this.cameraDist, 6.2);
+    // 벽에 닿으면 즉시 당기고, 벗어나면 천천히 돌아온다
+    const curDist = this._camDist === undefined ? wantDist : this._camDist;
+    this._camDist = wantDist < curDist ? wantDist : lerp(curDist, wantDist, 1 - Math.exp(-dt * 3.2));
+    const dist = this._camDist;
     _vDesired.set(
-      this.camPivot.x + Math.sin(this.cameraYaw) * this.cameraDist * cp,
-      this.camPivot.y + Math.sin(this.cameraPitch) * this.cameraDist - 1.9,
-      this.camPivot.z + Math.cos(this.cameraYaw) * this.cameraDist * cp
+      this.camPivot.x + Math.sin(this.cameraYaw) * dist * cp,
+      this.camPivot.y + Math.sin(this.cameraPitch) * dist - 1.9,
+      this.camPivot.z + Math.cos(this.cameraYaw) * dist * cp
     );
     this.camera.position.copy(_vDesired);
     const shakeAmt = this.shake * 0.12;
@@ -3318,8 +3364,8 @@ export class Game {
   /* ── 입력 ─────────────────────────────── */
   bindInput() {
     const el = this.canvas;
-    const SENS = 0.0054;
-    let lookId = null, lastX = 0, lastY = 0, moved = 0;
+    const SENS = 0.0042;
+    let lookId = null, lastX = 0, lastY = 0, moved = 0, lastT = 0;
     el.addEventListener('pointerdown', (e) => {
       audio.init();
       if (lookId !== null) return; // 두 번째 손가락은 시점 회전을 건드리지 않는다
@@ -3329,12 +3375,14 @@ export class Game {
     });
     el.addEventListener('pointermove', (e) => {
       if (e.pointerId !== lookId) return;
+      const now = performance.now();
       const dx = e.clientX - lastX, dy = e.clientY - lastY;
       lastX = e.clientX; lastY = e.clientY;
       moved += Math.abs(dx) + Math.abs(dy);
-      // 바로 반영하지 않고 예약해 두었다가 updateCamera 에서 부드럽게 소화한다
-      this.look.yaw = clamp(this.look.yaw - dx * SENS, -1.6, 1.6);
-      this.look.pitch = clamp(this.look.pitch + dy * SENS * 0.62, -0.55, 0.7);
+      // 손가락 이동량을 그대로 회전으로 — 빠르게 돌려도 잘리지 않는다
+      this.look.yaw -= dx * SENS;
+      this.look.pitch += dy * SENS * 0.55;
+      lastT = now;
     });
     const end = (e) => {
       if (lookId === null) return;

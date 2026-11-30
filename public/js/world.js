@@ -519,7 +519,7 @@ function torch(x, z, color = 0xffb27f, s = 1) {
 }
 
 /* 차원문 — 석조 아치 · 룬 링 · 소용돌이 · 부유 파편 */
-function portal(x, z, color, label, rot = 0, kind = 'gate') {
+function portal(x, z, color, label, rot = 0, kind = 'gate', lite = false) {
   const g = new THREE.Group();
   if (kind === 'cave') {
     const arch = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.8, 7, 16, Math.PI), tmat('stone_dark', { rx: 2, ry: 2 }));
@@ -536,65 +536,74 @@ function portal(x, z, color, label, rot = 0, kind = 'gate') {
       g.add(st);
     }
   }
-  // 기단 2단
-  const base = tcyl(2.9, 3.2, 0.3, 'marble', { rx: 3, ry: 1, color: 0xd8d2c6 }, 20);
-  base.position.y = 0.15;
-  const base2 = tcyl(2.5, 2.7, 0.26, 'marble', { rx: 3, ry: 1, color: 0xe4ded2 }, 20);
-  base2.position.y = 0.42;
-  g.add(base, base2);
+  // 기단 2단 — 한 장의 땅에서는 길 위라 생략
+  if (!lite) {
+    const base = tcyl(2.9, 3.2, 0.3, 'marble', { rx: 3, ry: 1, color: 0xd8d2c6 }, 20);
+    base.position.y = 0.15;
+    const base2 = tcyl(2.5, 2.7, 0.26, 'marble', { rx: 3, ry: 1, color: 0xe4ded2 }, 20);
+    base2.position.y = 0.42;
+    g.add(base, base2);
+  }
   // 좌우 기둥
   for (const side of [-1, 1]) {
-    const col = tcyl(0.34, 0.42, 5.1, 'marble', { rx: 1, ry: 3, color: 0xe0d8c8 }, 10);
-    col.position.set(side * 2.35, 2.7, 0);
+    const off = lite ? 4.2 : 2.35;
+    const col = tcyl(0.34, 0.42, lite ? 5.6 : 5.1, 'marble', { rx: 1, ry: 3, color: 0xe0d8c8 }, 10);
+    col.position.set(side * off, lite ? 2.95 : 2.7, 0);
     const capB = tbox(0.95, 0.28, 0.95, 'marble', { color: 0xd0c8b6 });
-    capB.position.set(side * 2.35, 5.25, 0);
+    capB.position.set(side * off, lite ? 5.7 : 5.25, 0);
     const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), tmat('rune', { color, emissive: color, emissiveIntensity: 1.6 }));
-    gem.position.set(side * 2.35, 5.62, 0);
+    gem.position.set(side * off, lite ? 6.1 : 5.62, 0);
     g.add(col, capB, gem);
   }
-  const lintel = tbox(5.9, 0.5, 0.7, 'marble', { rx: 2, ry: 1, color: 0xd8d0be });
-  lintel.position.y = 5.45;
+  const lintel = tbox(lite ? 9.6 : 5.9, 0.5, 0.7, 'marble', { rx: 2, ry: 1, color: 0xd8d0be });
+  lintel.position.y = lite ? 5.95 : 5.45;
   g.add(lintel);
-  // 룬 링
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.26, 10, 40),
-    tmat('rune', { rx: 3, ry: 3, color, emissive: color, emissiveIntensity: 0.85 }));
-  ring.position.y = 2.7;
-  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.07, 6, 36),
-    tmat('rune', { color: 0xffffff, emissive: color, emissiveIntensity: 1.4 }));
-  ring2.position.y = 2.7;
-  // 소용돌이
-  const inner = new THREE.Mesh(new THREE.CircleGeometry(2.02, 40),
-    new THREE.MeshBasicMaterial({
-      map: portalTexture(color), transparent: true, opacity: 0.92,
-      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
-    }));
-  inner.position.y = 2.7;
-  const core = glowSprite(color, 4.6, 0.5);
-  core.position.y = 2.7;
-  g.add(ring, ring2, inner, core);
-  // 부유 파편
+  // 룬 링 · 소용돌이 — 한 장의 땅에서는 문을 그냥 '길'로 쓴다(걸어서 통과)
+  let ring = null, ring2 = null, inner = null, core = null, marker = null;
   const shards = [];
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const sh = new THREE.Mesh(new THREE.OctahedronGeometry(R(0.1, 0.18), 0),
-      tmat('rune', { color, emissive: color, emissiveIntensity: 1.1 }));
-    sh.position.set(Math.cos(a) * 2.5, 2.7 + Math.sin(a) * 2.3, 0.15);
-    g.add(sh);
-    shards.push({ mesh: sh, a, r: 2.5 });
+  if (!lite) {
+    ring = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.26, 10, 40),
+      tmat('rune', { rx: 3, ry: 3, color, emissive: color, emissiveIntensity: 0.85 }));
+    ring.position.y = 2.7;
+    ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.07, 6, 36),
+      tmat('rune', { color: 0xffffff, emissive: color, emissiveIntensity: 1.4 }));
+    ring2.position.y = 2.7;
+    inner = new THREE.Mesh(new THREE.CircleGeometry(2.02, 40),
+      new THREE.MeshBasicMaterial({
+        map: portalTexture(color), transparent: true, opacity: 0.92,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
+      }));
+    inner.position.y = 2.7;
+    core = glowSprite(color, 4.6, 0.5);
+    core.position.y = 2.7;
+    g.add(ring, ring2, inner, core);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const sh = new THREE.Mesh(new THREE.OctahedronGeometry(R(0.1, 0.18), 0),
+        tmat('rune', { color, emissive: color, emissiveIntensity: 1.1 }));
+      sh.position.set(Math.cos(a) * 2.5, 2.7 + Math.sin(a) * 2.3, 0.15);
+      g.add(sh);
+      shards.push({ mesh: sh, a, r: 2.5 });
+    }
+    marker = new THREE.Group();
+    marker.add(glowSprite(color, 1.5, 0.9));
+    marker.position.y = 6.5;
+    g.add(marker);
+  } else {
+    // 문 위 작은 등불만
+    const lamp = glowSprite(color, 1.1, 0.75);
+    lamp.position.y = 5.9;
+    g.add(lamp);
   }
-  const marker = new THREE.Group();
-  marker.add(glowSprite(color, 1.5, 0.9));
-  marker.position.y = 6.5;
-  g.add(marker);
   // 안내 명판
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.62), signMat(label, { bg: '#1a1712', fg: '#f6e6bc', border: '#' + new THREE.Color(color).getHexString() }));
-  plate.position.set(0, 1.35, 1.05);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(lite ? 3.0 : 2.2, lite ? 0.8 : 0.62), signMat(label, { bg: '#1a1712', fg: '#f6e6bc', border: '#' + new THREE.Color(color).getHexString() }));
+  plate.position.set(0, lite ? 4.9 : 1.35, lite ? 0.42 : 1.05);
   plate.rotation.x = -0.25;
   g.add(plate);
 
   g.position.set(x, 0, z);
   g.rotation.y = rot;
-  g.userData = { portal: { label, color }, marker, ring, ring2, inner, shards, core, dynamic: true };
+  g.userData = lite ? { dynamic: true } : { portal: { label, color }, marker, ring, ring2, inner, shards, core, dynamic: true };
   return g;
 }
 
@@ -1494,10 +1503,11 @@ export function buildZone(zoneId, opts = {}) {
     add(house(-30, 18, 1.0, 0x6a5a4e, 0xd8cdb8, 1.0));
     add(campfire(-6, -8));
     for (const f of FACILITIES) {
-      if (f.id === 'guide') { add(facilityBuilding('guide', 0, 14, 0)); continue; }
       const len = Math.hypot(f.x, f.z) || 1;
       const nx = f.x / len, nz = f.z / len;
-      add(facilityBuilding(f.id, f.x + nx * 5.4, f.z + nz * 5.4, Math.atan2(-nx, -nz)));
+      const b = facilityBuilding(f.id, f.x + nx * 5.4, f.z + nz * 5.4, Math.atan2(-nx, -nz));
+      b.userData.collide = 3.4;      // 카메라가 건물 안으로 파고들지 않게
+      add(b);
     }
     // 남쪽 부두 (판자길)
     const pier = tbox(6, 0.28, 18, 'wood', { rx: 3, ry: 8, color: 0xa8825a });
@@ -2767,7 +2777,7 @@ export function buildZone(zoneId, opts = {}) {
       lava: 0xffb27f, maple: 0xffc2d4, dojo: 0xff8a9a, glacier: 0xbfe9ff, edge: 0xd8f0ff,
       winter1: 0xcfe8ff, winter2: 0xfff0a8, winter3: 0xfff6c0, abyss: 0xf0ecff
     }[g.to] || 0xa8e6cf;
-    add(portal(g.x, g.z, col, g.label, Math.atan2(g.x, g.z), g.kind));
+    add(portal(g.x, g.z, col, g.label, Math.atan2(g.x, g.z), g.kind, worldMode));
     portals.push({ to: g.to, x: g.x, z: g.z, label: g.label, via: g.via, kind: g.kind });
     gateScenery(zoneId, g, group, radius);
     const len = Math.hypot(g.x, g.z);
@@ -2775,10 +2785,11 @@ export function buildZone(zoneId, opts = {}) {
       const roadCol = (zone.palette && zone.palette.path) || 0x9a8f78;
       const roadLen = Math.max(4, len - 10);
       const roadKind = zoneId === 'cave' || zoneId === 'lava' || zoneId === 'abyss' ? 'stone_dark'
-        : zoneId === 'desert' ? 'sand'
-          : zoneId === 'glacier' || zoneId === 'edge' || zoneId.startsWith('winter') ? 'snow'
-            : 'path';
-      const roadW = zoneId === 'luna' ? 7 : 6;
+        : zoneId === 'luna' ? 'cobble'
+          : zoneId === 'desert' ? 'sand'
+            : zoneId === 'glacier' || zoneId === 'edge' || zoneId.startsWith('winter') ? 'snow'
+              : 'path';
+      const roadW = zoneId === 'luna' ? 6 : 6;
       const road = new THREE.Mesh(new THREE.BoxGeometry(roadW, 0.06, roadLen),
         tmat(roadKind, { rx: 2, ry: Math.max(2, Math.round(roadLen / 5)), color: roadCol }));
       road.position.set(g.x / 2, 0.04, g.z / 2);

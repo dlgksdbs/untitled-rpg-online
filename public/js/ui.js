@@ -3,7 +3,7 @@ import {
   WEAPONS, MATERIALS, SKILLS, ZONES, ZONE_BY_ID, QUESTS, SHOP_ITEMS, ALCHEMY, GATES, FACILITIES,
   MAX_ENHANCE, enhanceCost, enhanceRate, weaponAtk, qualityMult, STATS, DAILY_REWARD,
   DASH_UPGRADE_COST, RECOMBINE_COST, XP_TABLE,
-  ACCESSORIES, ACCESSORY_BY_ID, ACC_SLOTS, accStats, ACC_ENHANCE_COST
+  ACCESSORIES, ACCESSORY_BY_ID, ACC_SLOTS, accStats, ACC_ENHANCE_COST, WORLD
 } from './data.js';
 import { audio } from './audio.js';
 import { createFullscreenToggle } from './fullscreen.js';
@@ -723,6 +723,51 @@ export class UI {
     return html;
   }
 
+  /* 1세계 전체 지도 — 실제 월드 좌표 그대로 */
+  worldMapSVG(s) {
+    const Z = WORLD.zones || {};
+    const ids = Object.keys(Z);
+    if (!ids.length) return '';
+    const xs = ids.map((i) => Z[i].x), zs = ids.map((i) => Z[i].z);
+    const pad = 170;
+    const minX = Math.min(...xs) - pad, maxX = Math.max(...xs) + pad;
+    const minZ = Math.min(...zs) - pad, maxZ = Math.max(...zs) + pad;
+    const VW = 340, VH = 470;
+    const k = Math.min(VW / (maxX - minX), VH / (maxZ - minZ));
+    const ox = (VW - (maxX - minX) * k) / 2, oz = (VH - (maxZ - minZ) * k) / 2;
+    const px = (x) => ox + (x - minX) * k;
+    const pz = (z) => oz + (z - minZ) * k;
+    const hex = (n) => '#' + ('000000' + (n || 0x7a8a6a).toString(16)).slice(-6);
+    let out = `<svg viewBox="0 0 ${VW} ${VH}" style="width:100%;height:auto;display:block;border-radius:12px;background:radial-gradient(circle at 50% 40%, #223040, #141b24 70%);border:1px solid rgba(200,170,110,.35)">`;
+    // 바다 느낌의 격자
+    for (let i = 1; i < 6; i++) out += `<line x1="0" y1="${i * VH / 6}" x2="${VW}" y2="${i * VH / 6}" stroke="rgba(120,160,200,.08)" />`;
+    // 연결로
+    const seen = new Set();
+    for (const [from, list] of Object.entries(GATES)) {
+      for (const gt of list) {
+        if (!Z[from] || !Z[gt.to]) continue;
+        const key = [from, gt.to].sort().join('|');
+        if (seen.has(key)) continue; seen.add(key);
+        const a = Z[from], b = Z[gt.to];
+        out += `<line x1="${px(a.x).toFixed(1)}" y1="${pz(a.z).toFixed(1)}" x2="${px(b.x).toFixed(1)}" y2="${pz(b.z).toFixed(1)}" stroke="rgba(230,205,150,.45)" stroke-width="2" stroke-dasharray="5 4" />`;
+      }
+    }
+    // 구역
+    for (const id of ids) {
+      const cfg = Z[id], zd = ZONE_BY_ID[id];
+      if (!zd) continue;
+      const r = Math.max(7, cfg.r * k);
+      const cur = s.zone === id;
+      const visited = (s.visited || []).includes(id) || cur;
+      const col = hex(zd.palette && zd.palette.ground);
+      out += `<circle cx="${px(cfg.x).toFixed(1)}" cy="${pz(cfg.z).toFixed(1)}" r="${r.toFixed(1)}" fill="${col}" fill-opacity="${visited ? 0.85 : 0.28}" stroke="${cur ? '#ffd25e' : 'rgba(230,220,190,.45)'}" stroke-width="${cur ? 3 : 1.2}" />`;
+      out += `<text x="${px(cfg.x).toFixed(1)}" y="${(pz(cfg.z) + 4).toFixed(1)}" text-anchor="middle" font-size="10" fill="#fff8e0" style="paint-order:stroke;stroke:#1a1a1a;stroke-width:2.5px">${zd.name.trim().length > 6 ? zd.name.trim().slice(0, 6) : zd.name.trim()}</text>`;
+      if (cur) out += `<circle cx="${px(cfg.x).toFixed(1)}" cy="${pz(cfg.z).toFixed(1)}" r="${(r + 5).toFixed(1)}" fill="none" stroke="#ffd25e" stroke-width="1.2" stroke-dasharray="4 4" /><circle id="mappin" cx="${px(cfg.x).toFixed(1)}" cy="${pz(cfg.z).toFixed(1)}" r="1" fill="#ffd25e" />`;
+    }
+    out += `</svg>`;
+    return `<div class="sec"><h3>🗺️ 1세계 전체 지도</h3>${out}</div>`;
+  }
+
   renderMap(g) {
     const s = g.state;
     let html = `<div class="sec"><h3>🪪 모험가 이름</h3>
@@ -730,7 +775,9 @@ export class UI {
         <input class="priceIn" id="nameIn" maxlength="10" value="${(s.name || '모험가').replace(/"/g, '&quot;')}" style="flex:1;min-width:0;text-align:left" />
         <button class="btn" data-act="rename">저장</button>
       </div></div></div>`;
-    html += `<div class="hintline" style="margin-bottom:10px">제없알 1세계는 루나마을에서 북쪽 길로 이어진다. 문 앞까지 걸어가면 다음 지역으로 넘어가고, 지도로 바로 이동할 수도 있다. 언제든 HUD의 🏡 귀환 버튼으로 루나마을에 돌아온다.</div>`;
+    html += `<div class="hintline" style="margin-bottom:10px">1세계는 한 장의 땅이다. 루나마을에서 북쪽 다리를 건너면 고블린 마을, 동쪽 호수를 건너면 고대 사막. 문 앞까지 걸어가면 그대로 넘어가고, 아래 지도로 바로 이동할 수도 있다.</div>`;
+    html += this.worldMapSVG(s);
+    html += `<div class="hintline" style="margin:8px 0 12px">🟡 지금 있는 곳 · 회색 원 = 아직 안 가 본 구역</div>`;
     for (const z of ZONES) {
       const cur = s.zone === z.id;
       const icon = {

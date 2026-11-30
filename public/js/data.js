@@ -521,14 +521,14 @@ for (const z of ZONES) Object.assign(z, ZONE_META[z.id] || {});
 
 /* ── 마을 시설 7종 + 길잡이/거래소/대시/1일 보상 ─────────── */
 export const FACILITIES = [
-  { id: 'guide', name: '길잡이 이슬', icon: '🧚', x: 0, z: 8, r: 2.8, panel: 'quest', desc: '길잡이 퀘스트' },
+  { id: 'guide', name: '길잡이 이슬', icon: '🧚', x: -7, z: 9, r: 2.8, panel: 'quest', desc: '길잡이 퀘스트' },
   { id: 'craft', name: '무기 제작소', icon: '⚒️', x: -13, z: 4, r: 3.0, panel: 'craft', desc: '제작 · 품질 · 재조합' },
   { id: 'enhance', name: '강화소', icon: '✨', x: 13, z: 4, r: 3.0, panel: 'enhance', desc: '+1 ~ +15 강화' },
   { id: 'pawn', name: '전당포', icon: '💰', x: 16, z: -7, r: 3.0, panel: 'pawn', desc: '전리품 판매' },
   { id: 'general', name: '잡화점', icon: '🛒', x: 8, z: -14, r: 3.0, panel: 'general', desc: '재료 · 물약 구매' },
   { id: 'alchemy', name: '조합소', icon: '🧪', x: -16, z: -7, r: 3.0, panel: 'alchemy', desc: '포션 · 스프 · 파편 조합' },
   { id: 'salvage', name: '분해소', icon: '🔨', x: -8, z: -14, r: 3.0, panel: 'salvage', desc: '무기 · 전리품 분해' },
-  { id: 'daily', name: '1일 보상', icon: '🎁', x: 0, z: -17, r: 2.6, panel: 'daily', desc: '하루 1회 7,000G' },
+  { id: 'daily', name: '1일 보상', icon: '🎁', x: 14.5, z: -21, r: 2.6, panel: 'daily', desc: '하루 1회 7,000G' },
   { id: 'market', name: '거래소 지기 미로', icon: '🏪', x: -22, z: 10, r: 2.8, panel: 'market', desc: '실시간 거래소' },
   { id: 'dashMaster', name: '폭포 지기', icon: '💨', x: 20, z: 12, r: 2.8, panel: 'dash', desc: '대시 업그레이드' }
 ];
