@@ -1487,8 +1487,8 @@ export function buildZone(zoneId, opts = {}) {
     radius = 42;
     group.add(water(worldMode ? 150 : 520, 0x2f8fc0, -0.24, { deep: true, tile: 30 }));
     add(ground(64, 'sand', { y: -0.05, tile: 4.5, color: 0xeadfc2 }));
-    add(ground(57, 'grass_lush', { y: 0, tile: 3.0, color: 0xf0ffe0 }));
-    const plaza = ground(13, 'cobble', { y: 0.03, tile: 2.6, color: 0xf0e6d4 });
+    add(ground(57, 'cobble', { y: 0, tile: 3.2, color: 0xd8d4cc }));
+    const plaza = ground(15, 'cobble', { y: 0.03, tile: 2.6, color: 0xeeeae2 });
     group.add(plaza);
     // 광장 경계 테두리
     const plazaRim = new THREE.Mesh(new THREE.RingGeometry(13, 13.6, 72), tmat('cobble', { rx: 16, ry: 16, color: 0xc9bda6 }));
@@ -1602,7 +1602,11 @@ export function buildZone(zoneId, opts = {}) {
       stone.position.set(30 + Math.cos(a) * 6.2, 0.2, 22 + Math.sin(a) * 6.2);
       group.add(stone);
     }
-    scatter(group, 26, 22, 54, (x, z) => tree(x, z, R(1.2, 2.2), pick([0x5f9a4a, 0x74ad57])), { avoid: (x, z) => Math.hypot(x - 30, z - 22) < 8 });
+    // 마을 바깥쪽 풀밭 띠 (제없알 루나마을처럼 돌바닥 둘레에 잔디)
+    const lawn = new THREE.Mesh(new THREE.RingGeometry(30, 60, 64), tmat('grass_lush', { rx: 24, ry: 24, color: 0xe8f8d8 }));
+    lawn.rotation.x = -Math.PI / 2; lawn.position.y = 0.005;
+    group.add(lawn);
+    scatter(group, 26, 34, 56, (x, z) => tree(x, z, R(1.2, 2.2), pick([0x5f9a4a, 0x74ad57])), { avoid: (x, z) => Math.hypot(x - 30, z - 22) < 8 });
     scatter(group, 34, 11, 54, (x, z) => flowerPatch(x, z, pick([0xffb7cd, 0xfff0b8, 0xbfe9ff, 0xd8c2ff, 0xffffff])));
     scatter(group, 26, 16, 50, (x, z) => bush(x, z, R(0.8, 1.6), pick([0x6fbf5a, 0x7fce66, 0x5fae4a])));
     for (const [x, z] of [[-6, -5], [6, -5], [-16, 0], [16, 0], [-5, 11], [5, 11], [0, -11]]) add(lantern(x, z));
