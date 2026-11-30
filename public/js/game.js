@@ -949,7 +949,13 @@ export class Game {
     this.setZoneLook(z, instant);
 
     this.spawnNpcs(id);
-    this.spawnMonsters(z);
+    // 도착 지점(문 안쪽)을 넘겨 사냥감이 바로 보이게
+    let arriveNear = null;
+    if (from) {
+      const g = (entry.local && entry.local.portals ? entry.local.portals : []).find((pt) => pt.to === from);
+      if (g) arriveNear = { x: g.x, z: g.z };
+    }
+    this.spawnMonsters(z, arriveNear);
     this.spawnBoss(z);
 
     if (from && prevEntry && prev !== id) {
@@ -1122,20 +1128,33 @@ export class Game {
     }
   }
 
-  spawnMonsters(z) {
+  spawnMonsters(z, near = null) {
     if (z.safe) return;
     const radius = this.zoneRadius || 68;
     const camps = [];
     const gatesNow = this.zonePortals || [];
     const spawnAt = z.spawn || [0, 26];
+    // 들어온 문 바로 앞(안쪽)에도 무리를 둔다 — 도착하자마자 사냥감이 보이게
+    if (near) {
+      const gl = Math.hypot(near.x, near.z) || 1;
+      const ux = near.x / gl, uz = near.z / gl;      // 문 바깥 방향
+      const px = -uz, pz = ux;                       // 문 기준 옆 방향
+      for (const [d, side] of [[16, 0], [26, -16], [26, 16], [38, -6], [38, 12], [52, 4]]) {
+        const x = near.x - ux * d + px * side;
+        const zz = near.z - uz * d + pz * side;
+        if (Math.hypot(x, zz) > radius - 8) continue;
+        if (camps.some((c) => Math.hypot(c.x - x, c.z - zz) < 12)) continue;
+        camps.push({ x, z: zz });
+      }
+    }
     let guard = 0;
-    while (camps.length < 7 && guard++ < 120) {
+    while (camps.length < 9 && guard++ < 200) {
       const a = Math.random() * Math.PI * 2;
-      const r = rand(30, radius - 14);
+      const r = rand(24, radius - 8);
       const x = Math.cos(a) * r, zz = Math.sin(a) * r;
-      if (Math.hypot(x - spawnAt[0], zz - spawnAt[1]) < 22) continue;
-      if (gatesNow.some((g) => Math.hypot(g.x - x, g.z - zz) < 22)) continue;
-      if (camps.some((c) => Math.hypot(c.x - x, c.z - zz) < 24)) continue;
+      if (Math.hypot(x - spawnAt[0], zz - spawnAt[1]) < 18) continue;
+      if (gatesNow.some((g) => Math.hypot(g.x - x, g.z - zz) < 16)) continue;
+      if (camps.some((c) => Math.hypot(c.x - x, c.z - zz) < 20)) continue;
       camps.push({ x, z: zz });
     }
     let k = 0;
