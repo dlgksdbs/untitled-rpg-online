@@ -501,21 +501,21 @@ export const LINK_KIND = {
 /* 표시용: 레벨 구간 · 동선 설명 · 입구 · 보스 위치 (제없알 위키 기준) */
 const ZONE_META = {
   luna: { range: '0', route: '중앙 섬 · 스폰 지점 오른쪽 집이 전당포, 광장 둘레에 7시설', spawn: [0, 20], bossAt: null },
-  goblin: { range: '1~5', route: '루나마을 북문 다리 → 고블린·슬라임·갑옷 고블린(중앙)', spawn: [0, 80], bossAt: [0, -8] },
+  goblin: { range: '1~5', route: '루나마을 북문 다리 → 고블린·슬라임·갑옷 고블린(중앙)', spawn: [0, 58], bossAt: [0, -8] },
   bluewater: { range: '1', route: '고블린 마을 동쪽 호숫가 → 긴 다리를 건너면 고대 사막', spawn: [-66, 0], bossAt: null },
   cave: { range: '5~10', route: '슬라임 굴 돌길 → 동굴 골렘 · 철/금/다이아 광맥 · 가장 깊은 통로', spawn: [64, 48], bossAt: null },
   desert: { range: '10~25', route: '푸른 색의 물을 건너 진입 · 거대 피라미드와 피라미드 수호자', spawn: [-76, 0], bossAt: null, entryLook: [20, -88] },
   lava: { range: '25~28', route: '지하 동굴 가장 깊은 곳 → 용암 골렘·마그마 블래스터', spawn: [50, 60], bossAt: null },
   abyss: { range: '55', route: '심층 용암 호수의 나락 구멍 → 나락화 박쥐·수호자', spawn: [0, 66], bossAt: [0, -45] },
-  maple: { range: '28~35', route: '고대 사막 북쪽 길 → 단풍나무 숲 메이플 월드(무사)', spawn: [0, 88], bossAt: null },
-  dojo: { range: '35~40', route: '메이플 월드 깊숙한 오르막 → 일본식 무사관(선혈의 사무라이)', spawn: [0, 78], bossAt: [0, -52] },
+  maple: { range: '28~35', route: '고대 사막 북쪽 길 → 단풍나무 숲 메이플 월드(무사)', spawn: [0, 58], bossAt: null },
+  dojo: { range: '35~40', route: '메이플 월드 깊숙한 오르막 → 일본식 무사관(선혈의 사무라이)', spawn: [0, 56], bossAt: [0, -52] },
   hongwol: { range: '80~120', route: '무사관 동쪽 벚꽃길 → 홍월단(선혈 사무라이·낙화참 성배)', spawn: [-88, 0], bossAt: null },
   gateway: { range: '50~55', route: '겨울성 3관문 뒤편 → 봉인된 문(2세계로 가는 준비)', spawn: [0, 60], bossAt: null },
-  glacier: { range: '40~45', route: '설산 길 → 파라밤 빙하(눈사람)', spawn: [0, 88], bossAt: null },
-  edge: { range: '45~50', route: '빙하 갈림길 → 일각지대(예티) · 겨울성 입구', spawn: [0, 88], bossAt: null },
-  winter1: { range: '50~52', route: '겨울성 성문 → 1관문(타이탄 아머로드)', spawn: [0, 62], bossAt: [0, -58] },
-  winter2: { range: '52~55', route: '관문 안쪽 → 2관문(파괴의 광선, 인큐네이션)', spawn: [0, 62], bossAt: [0, -58] },
-  winter3: { range: '55', route: '얼음 계단 → 3관문(겨울성의 수호신)', spawn: [0, 62], bossAt: [0, -44] }
+  glacier: { range: '40~45', route: '설산 길 → 파라밤 빙하(눈사람)', spawn: [0, 58], bossAt: null },
+  edge: { range: '45~50', route: '빙하 갈림길 → 일각지대(예티) · 겨울성 입구', spawn: [0, 58], bossAt: null },
+  winter1: { range: '50~52', route: '겨울성 성문 → 1관문(타이탄 아머로드)', spawn: [0, 46], bossAt: [0, -58] },
+  winter2: { range: '52~55', route: '관문 안쪽 → 2관문(파괴의 광선, 인큐네이션)', spawn: [0, 46], bossAt: [0, -58] },
+  winter3: { range: '55', route: '얼음 계단 → 3관문(겨울성의 수호신)', spawn: [0, 46], bossAt: [0, -44] }
 };
 for (const z of ZONES) Object.assign(z, ZONE_META[z.id] || {});
 

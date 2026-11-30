@@ -962,6 +962,16 @@ export class Game {
       // 문으로 걸어 넘어온 경우 — 월드 위 위치는 그대로, 좌표계만 갈아 끼운다
       this.hero.position.x -= dx;
       this.hero.position.z -= dz;
+      // 문 아치에 카메라가 끼지 않도록 안쪽으로 조금 더 들어선다
+      const g0 = (entry.local && entry.local.portals ? entry.local.portals : []).find((pt) => pt.to === from);
+      if (g0) {
+        const gl = Math.hypot(g0.x, g0.z) || 1;
+        const ux = g0.x / gl, uz = g0.z / gl;
+        const cur = this.hero.position;
+        const t = cur.x * ux + cur.z * uz;          // 문 바깥 방향 거리
+        const want = gl - 8;                        // 문에서 8m 안쪽에 서게
+        if (t > want) { cur.x -= ux * (t - want); cur.z -= uz * (t - want); }
+      }
     } else {
       const sp = z.spawn || [0, 26];
       this.hero.position.set(sp[0], 0, sp[1]);
